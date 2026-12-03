@@ -3,6 +3,7 @@ import { useParams, Link } from 'react-router-dom'
 import {
   getFornecedor, listProdutos, addProduto, updateProduto, deleteProduto, addProdutosBulk,
   uploadCatalogoImagem, catalogoImagemUrl, listArquivos, uploadPortfolioArquivo, arquivoUrl, deleteArquivo, BRL,
+  updateFornecedor,
 } from '../lib/data'
 
 const inp = { padding: '9px 11px', border: '1px solid var(--line)', borderRadius: 8, background: 'var(--surface)', color: 'var(--ink)', fontSize: 13 }
@@ -27,12 +28,38 @@ export default function FornecedorDetail() {
   const [p, setP] = useState({ produto: '', categoria: '', unidade: 'un', valor: '', preco_cliente: '' })
   const [preview, setPreview] = useState(null)
   const [err, setErr] = useState('')
+  const [editF, setEditF] = useState(false)
+  const [fForm, setFForm] = useState({ nome: '', contato: '', tipo: 'material', categoria: '' })
 
   async function load() {
     try { setForn(await getFornecedor(id)); setProds(await listProdutos(id)) }
     catch (e) { setErr(e.message) }
   }
   useEffect(() => { load() }, [id])
+  useEffect(() => { if (forn) setFForm({ nome: forn.nome || '', contato: forn.contato || '', tipo: forn.tipo || 'material', categoria: forn.categoria || '' }) }, [forn])
+
+  async function salvarForn() { await updateFornecedor(id, fForm); setEditF(false); load() }
+
+  // Relação de materiais pra enviar ao fornecedor (pedir cotação / preço atualizado)
+  function exportarCSV() {
+    const linhas = [['Produto', 'Unidade', 'Preço atual (R$)', 'Novo preço (R$)']]
+    prods.forEach((x) => linhas.push([x.produto, x.unidade || 'un', String(Number(x.valor) || 0).replace('.', ','), '']))
+    const csv = linhas.map((l) => l.map((c) => '"' + String(c).replace(/"/g, '""') + '"').join(';')).join('\n')
+    const blob = new Blob(['﻿' + csv], { type: 'text/csv;charset=utf-8' })
+    const a = document.createElement('a')
+    a.href = URL.createObjectURL(blob)
+    a.download = 'relacao_' + (forn.nome || 'fornecedor').replace(/[^\w]/g, '_') + '.csv'
+    a.click()
+  }
+  function copiarLista() {
+    if (!prods.length) { alert('Esse fornecedor ainda não tem itens pra listar.'); return }
+    const txt = 'Relação de materiais — ' + (forn.nome || '') + '\n\n' +
+      prods.map((x, i) => (i + 1) + '. ' + x.produto + ' (' + (x.unidade || 'un') + ')').join('\n') +
+      '\n\nPode nos passar o preço atualizado de cada item? Obrigado.'
+    navigator.clipboard.writeText(txt)
+      .then(() => alert('Lista copiada! É só colar no WhatsApp ou e-mail do fornecedor.'))
+      .catch(() => alert('Não consegui copiar automaticamente. Tente de novo.'))
+  }
 
   async function add() {
     if (!p.produto.trim()) return
@@ -75,12 +102,47 @@ export default function FornecedorDetail() {
       <div className="content">
         <div className="pg-head">
           <div><h1 className="pg">{forn.nome}</h1>
-            <div className="pg-sub">{forn.categoria ? forn.categoria + ' · ' : ''}Portfólio · {prods.length} produtos · <b>{noCat}</b> no catálogo do cliente</div></div>
-          <button className="btn ghost" onClick={() => fileRef.current.click()}>
-            <svg viewBox="0 0 24 24" width="15" fill="none" stroke="currentColor" strokeWidth="2"><path d="M12 3v12m0 0l-4-4m4 4l4-4M4 17v2a2 2 0 002 2h12a2 2 0 002-2v-2" /></svg>
-            Importar planilha
-          </button>
+            <div className="pg-sub">{forn.categoria ? forn.categoria + ' · ' : ''}{prods.length} itens · <b>{noCat}</b> no catálogo do cliente</div></div>
+          <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+            <button className="btn ghost" onClick={copiarLista} title="Copiar a relação pra colar no WhatsApp/e-mail do fornecedor">
+              <svg viewBox="0 0 24 24" width="15" fill="none" stroke="currentColor" strokeWidth="2"><rect x="9" y="9" width="11" height="11" rx="2" /><path d="M5 15V5a2 2 0 012-2h10" /></svg>
+              Copiar relação
+            </button>
+            <button className="btn ghost" onClick={exportarCSV} title="Baixar a relação de materiais em planilha pra enviar ao fornecedor">
+              <svg viewBox="0 0 24 24" width="15" fill="none" stroke="currentColor" strokeWidth="2"><path d="M12 3v12m0 0l-4-4m4 4l4-4M4 17v2a2 2 0 002 2h12a2 2 0 002-2v-2" /></svg>
+              Exportar relação
+            </button>
+            <button className="btn ghost" onClick={() => fileRef.current.click()}>
+              <svg viewBox="0 0 24 24" width="15" fill="none" stroke="currentColor" strokeWidth="2"><path d="M12 21V9m0 0l-4 4m4-4l4 4M4 7V5a2 2 0 012-2h12a2 2 0 012 2v2" /></svg>
+              Importar planilha
+            </button>
+          </div>
           <input ref={fileRef} type="file" accept=".csv,.xlsx,.xls" hidden onChange={onFile} />
+        </div>
+
+        {/* Dados do fornecedor */}
+        <div className="card" style={{ padding: 16, marginBottom: 16 }}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+            <div className="sec-title" style={{ margin: 0 }}>Dados do fornecedor</div>
+            <button className="btn ghost" style={{ marginLeft: 'auto', fontSize: 12.5 }} onClick={() => (editF ? salvarForn() : setEditF(true))}>{editF ? 'Salvar' : 'Editar'}</button>
+            {editF && <button className="muted" style={{ fontSize: 12.5 }} onClick={() => { setEditF(false); setFForm({ nome: forn.nome || '', contato: forn.contato || '', tipo: forn.tipo || 'material', categoria: forn.categoria || '' }) }}>Cancelar</button>}
+          </div>
+          {editF ? (
+            <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', marginTop: 12 }}>
+              <input placeholder="Nome" value={fForm.nome} onChange={(e) => setFForm({ ...fForm, nome: e.target.value })} style={{ ...inp, flex: 2, minWidth: 160 }} />
+              <input placeholder="Contato (telefone / WhatsApp / e-mail)" value={fForm.contato} onChange={(e) => setFForm({ ...fForm, contato: e.target.value })} style={{ ...inp, flex: 2, minWidth: 180 }} />
+              <select value={fForm.tipo} onChange={(e) => setFForm({ ...fForm, tipo: e.target.value })} style={inp}>
+                <option value="material">Material</option><option value="mao_obra">Mão de obra</option>
+              </select>
+              <input placeholder="Categoria" value={fForm.categoria} onChange={(e) => setFForm({ ...fForm, categoria: e.target.value })} style={{ ...inp, flex: 1, minWidth: 140 }} />
+            </div>
+          ) : (
+            <div style={{ display: 'flex', gap: 22, flexWrap: 'wrap', marginTop: 10, fontSize: 13 }}>
+              <div><div className="muted" style={{ fontSize: 10.5, textTransform: 'uppercase', letterSpacing: .4 }}>Contato</div><div>{forn.contato || '—'}</div></div>
+              <div><div className="muted" style={{ fontSize: 10.5, textTransform: 'uppercase', letterSpacing: .4 }}>Tipo</div><div>{forn.tipo === 'mao_obra' ? 'Mão de obra' : 'Material'}</div></div>
+              <div><div className="muted" style={{ fontSize: 10.5, textTransform: 'uppercase', letterSpacing: .4 }}>Categoria</div><div>{forn.categoria || '—'}</div></div>
+            </div>
+          )}
         </div>
 
         <div className="card" style={{ padding: '12px 16px', marginBottom: 16, background: 'var(--surface2)', display: 'flex', gap: 10, alignItems: 'flex-start' }}>
@@ -90,9 +152,9 @@ export default function FornecedorDetail() {
           </div>
         </div>
 
-        <PortfolioPdf fornId={id} />
-
         {err && <div style={{ color: 'var(--crit)', fontSize: 13, marginBottom: 12 }}>{err}</div>}
+
+        <div className="sec-title">Itens &amp; preços</div>
 
         {preview && (
           <div className="card" style={{ padding: 18, marginBottom: 18, border: '1px solid var(--accent)' }}>
@@ -145,6 +207,9 @@ export default function FornecedorDetail() {
         <div className="muted" style={{ fontSize: 11.5, marginTop: 14 }}>
           Dica: a planilha pode ter colunas “Produto”, “Unidade” e “Valor”. O custo aparece no Orçamento ao puxar do fornecedor; o <b>preço de cliente</b> é o que o cliente vê na personalização.
         </div>
+
+        <div className="sec-title" style={{ marginTop: 22 }}>Portfólio</div>
+        <PortfolioPdf fornId={id} />
       </div>
     </>
   )
