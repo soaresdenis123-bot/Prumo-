@@ -707,3 +707,30 @@ export async function deleteTarefa(id) {
   const { error } = await supabase.from('tarefas').delete().eq('id', id)
   if (error) throw error
 }
+
+// ---- Cotações (comparar preços de fornecedores, por obra) ----
+export async function listCotacoes(obraId) {
+  const { data, error } = await supabase
+    .from('cotacoes')
+    .select('id,titulo,itens,cols,precos,criado_em,updated_at')
+    .eq('obra_id', obraId)
+    .order('criado_em', { ascending: false })
+  if (error) throw error
+  return data || []
+}
+export async function criarCotacao(obraId, payload) {
+  const { data, error } = await supabase
+    .from('cotacoes')
+    .insert({ obra_id: obraId, titulo: payload.titulo || 'Cotação', itens: payload.itens || [], cols: payload.cols || [], precos: payload.precos || [] })
+    .select('id').single()
+  if (error) throw error
+  return data.id
+}
+export async function updateCotacao(id, campos) {
+  const { error } = await supabase.from('cotacoes').update({ ...campos, updated_at: new Date().toISOString() }).eq('id', id)
+  if (error) throw error
+}
+export async function deleteCotacao(id) {
+  const { error } = await supabase.from('cotacoes').delete().eq('id', id)
+  if (error) throw error
+}
