@@ -29,6 +29,29 @@ export default function ProdutosObra({ obra }) {
     return ordered
   }, [prods, obra.etapas])
 
+  // Relação de materiais da obra pra enviar aos fornecedores (cotação)
+  const nomeFase = (x) => (x.etapa_id ? (nomeEtapa[x.etapa_id] || '') : '')
+  function exportarCSV() {
+    if (!prods.length) { alert('A lista de compras está vazia.'); return }
+    const linhas = [['Produto', 'Qtd', 'Unidade', 'Fase', 'Preço unit (R$)', 'Total (R$)']]
+    prods.forEach((x) => linhas.push([x.item, x.quantidade, x.unidade || 'un', nomeFase(x), '', '']))
+    const csv = linhas.map((l) => l.map((c) => '"' + String(c == null ? '' : c).replace(/"/g, '""') + '"').join(';')).join('\n')
+    const blob = new Blob(['﻿' + csv], { type: 'text/csv;charset=utf-8' })
+    const a = document.createElement('a')
+    a.href = URL.createObjectURL(blob)
+    a.download = 'materiais_' + String(obra.nome || 'obra').replace(/[^\w]/g, '_') + '.csv'
+    a.click()
+  }
+  function copiarLista() {
+    if (!prods.length) { alert('A lista de compras está vazia.'); return }
+    const txt = 'Relação de materiais — ' + (obra.nome || '') + '\n\n' +
+      prods.map((x, i) => (i + 1) + '. ' + x.item + ' — ' + x.quantidade + ' ' + (x.unidade || 'un') + (nomeFase(x) ? ' (' + nomeFase(x) + ')' : '')).join('\n') +
+      '\n\nPode nos passar o preço de cada item? Obrigado.'
+    navigator.clipboard.writeText(txt)
+      .then(() => alert('Lista copiada! Cole no WhatsApp ou e-mail do fornecedor.'))
+      .catch(() => alert('Não consegui copiar automaticamente.'))
+  }
+
   if (!prods) return <div className="spin" />
 
   return (
@@ -36,6 +59,10 @@ export default function ProdutosObra({ obra }) {
       <div style={{ display: 'flex', alignItems: 'center', gap: 10, marginBottom: 14, flexWrap: 'wrap' }}>
         <span className="pill" style={{ background: 'var(--accent-bg, var(--surface2))', color: 'var(--accent2)', fontWeight: 700 }}>Lista de compras · ligada às etapas</span>
         <span className="muted" style={{ fontSize: 12 }}>{prods.length} produtos</span>
+        <div style={{ marginLeft: 'auto', display: 'flex', gap: 8 }}>
+          <button className="btn ghost" style={{ fontSize: 12.5 }} onClick={copiarLista} title="Copiar a relação pra colar no WhatsApp/e-mail">Copiar relação</button>
+          <button className="btn ghost" style={{ fontSize: 12.5 }} onClick={exportarCSV} title="Baixar a relação de materiais em planilha pra enviar aos fornecedores">Exportar relação</button>
+        </div>
       </div>
 
       <div className="card" style={{ padding: 14, marginBottom: 18 }}>
