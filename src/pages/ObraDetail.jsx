@@ -4,6 +4,7 @@ import { getObra, updateEtapa, listFotosObra, uploadFoto, deleteAnexo, updateObr
 import { orcadoDe } from './Painel'
 import { useAuth } from '../lib/auth'
 import ProdutosObra from './ProdutosObra'
+import Cotacoes from './Cotacoes'
 import SelecoesCliente from './SelecoesCliente'
 import VerbasCategoria from './VerbasCategoria'
 import CasaProgresso from '../components/CasaProgresso'
@@ -240,7 +241,7 @@ export default function ObraDetail() {
   const p = progresso(obra.etapas)
   const linkCliente = obra.share_token ? `${window.location.origin}/o/${obra.share_token}` : null
 
-  const tabs = [['painel', 'Painel da obra'], ...(isStaff ? [['personalizacao', 'Personalização'], ['produtos', 'Produtos']] : []), ['dados', 'Dados']]
+  const tabs = [['painel', 'Painel da obra'], ...(isStaff ? [['personalizacao', 'Personalização'], ['produtos', 'Produtos'], ['cotacoes', 'Cotações']] : []), ['dados', 'Dados']]
 
   return (
     <>
@@ -292,6 +293,8 @@ export default function ObraDetail() {
         )}
 
         {tab === 'produtos' && isStaff && <ProdutosObra obra={obra} />}
+
+        {tab === 'cotacoes' && isStaff && <Cotacoes obra={obra} />}
 
         {tab === 'dados' && (
           <div className="card" style={{ padding: 18, maxWidth: 620 }}>

@@ -30,6 +30,7 @@ export default function FornecedorDetail() {
   const [err, setErr] = useState('')
   const [editF, setEditF] = useState(false)
   const [fForm, setFForm] = useState({ nome: '', contato: '', tipo: 'material', categoria: '' })
+  const [margem, setMargem] = useState('')
 
   async function load() {
     try { setForn(await getFornecedor(id)); setProds(await listProdutos(id)) }
@@ -59,6 +60,17 @@ export default function FornecedorDetail() {
     navigator.clipboard.writeText(txt)
       .then(() => alert('Lista copiada! É só colar no WhatsApp ou e-mail do fornecedor.'))
       .catch(() => alert('Não consegui copiar automaticamente. Tente de novo.'))
+  }
+
+  // margem automática: preço de cliente = custo + margem %, em todos os itens
+  async function aplicarMargem() {
+    const m = Number(margem)
+    if (margem === '' || Number.isNaN(m)) { alert('Informe a margem em %.'); return }
+    const alvo = prods.filter((x) => (Number(x.valor) || 0) > 0)
+    if (!alvo.length) { alert('Nenhum item com custo preenchido pra calcular.'); return }
+    if (!confirm('Aplicar margem de ' + m + '% em ' + alvo.length + ' itens? Isso recalcula o preço de cliente a partir do custo.')) return
+    for (const x of alvo) await updateProduto(x.id, { preco_cliente: Math.round((Number(x.valor) || 0) * (1 + m / 100)) })
+    setMargem(''); load()
   }
 
   async function add() {
@@ -154,7 +166,15 @@ export default function FornecedorDetail() {
 
         {err && <div style={{ color: 'var(--crit)', fontSize: 13, marginBottom: 12 }}>{err}</div>}
 
-        <div className="sec-title">Itens &amp; preços</div>
+        <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap', marginTop: 8 }}>
+          <div className="sec-title" style={{ margin: 0 }}>Itens &amp; preços</div>
+          <div style={{ marginLeft: 'auto', display: 'flex', alignItems: 'center', gap: 6 }}>
+            <span className="muted" style={{ fontSize: 12 }}>Margem automática</span>
+            <input type="number" placeholder="%" value={margem} onChange={(e) => setMargem(e.target.value)} style={{ ...inp, width: 68, textAlign: 'right' }} />
+            <button className="btn ghost" style={{ fontSize: 12.5 }} onClick={aplicarMargem}>Aplicar a todos</button>
+          </div>
+        </div>
+        <div className="muted" style={{ fontSize: 11, margin: '6px 0 12px' }}>Calcula o <b>preço de cliente</b> = custo + margem %, em todos os itens com custo preenchido.</div>
 
         {preview && (
           <div className="card" style={{ padding: 18, marginBottom: 18, border: '1px solid var(--accent)' }}>
