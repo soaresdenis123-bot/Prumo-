@@ -708,6 +708,19 @@ export async function deleteTarefa(id) {
   if (error) throw error
 }
 
+// ---- Caso 1: cliente preenche o Monte sua casa amarrado a um lead do CRM ----
+export async function preencherLeadCrm(crmId, p) {
+  const { error } = await supabase.rpc('preencher_lead_crm', {
+    p_crm_id: crmId,
+    p_est: p.est || {},
+    p_briefing: p.briefing || '',
+    p_nome: p.nome || '',
+    p_contato: p.contato || '',
+    p_cidade: p.cidade || '',
+  })
+  if (error) throw error
+}
+
 // ---- Painel consolidado: vendas (CRM) + caixa ----
 export async function resumoVendas() {
   const { data, error } = await supabase.from('crm_leads').select('stage,valor,origem')
