@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { useNavigate, Link } from 'react-router-dom'
-import { listObras, progresso, BRL } from '../lib/data'
+import { listObras, progresso, BRL, resumoVendas, resumoCaixaGeral } from '../lib/data'
 import { useAuth } from '../lib/auth'
 
 const finDe = (o) => (Array.isArray(o.obra_financeiro) ? o.obra_financeiro[0] : o.obra_financeiro) || {}
@@ -28,11 +28,18 @@ export default function Painel() {
   const { isStaff, papel } = useAuth()
   const nav = useNavigate()
   const [obras, setObras] = useState(null)
+  const [vendas, setVendas] = useState(null)
+  const [caixa, setCaixa] = useState(null)
   const [err, setErr] = useState('')
 
   useEffect(() => {
     listObras().then(setObras).catch((e) => setErr(e.message))
   }, [])
+  useEffect(() => {
+    if (!isStaff) return
+    resumoVendas().then(setVendas).catch(() => {})
+    resumoCaixaGeral().then(setCaixa).catch(() => {})
+  }, [isStaff])
 
   if (err) return <div className="content"><div className="center-note">Erro ao carregar: {err}</div></div>
   if (!obras) return <div className="spin" />
@@ -55,12 +62,44 @@ export default function Painel() {
           )}
         </div>
 
+        {isStaff && vendas && (
+          <div className="card" style={{ padding: 18, marginBottom: 16 }}>
+            <div className="sec-title" style={{ margin: '0 0 12px' }}>Pipeline de vendas <span className="muted" style={{ fontSize: 12, fontWeight: 400 }}>· do CRM</span></div>
+            <div className="grid-kpi" style={{ marginBottom: 16 }}>
+              <div className="card kpi"><div className="k">Leads no funil</div><div className="v">{vendas.total}</div><div className="dsc">total</div></div>
+              <div className="card kpi"><div className="k">Em aberto</div><div className="v">{vendas.aberto}</div><div className="dsc">em negociação</div></div>
+              <div className="card kpi"><div className="k">Valor em pipeline</div><div className="v">{BRL(vendas.pipeVal)}</div><div className="dsc">potencial</div></div>
+              <div className="card kpi"><div className="k">Conversão</div><div className="v">{vendas.conv}%</div><div className="dsc">proposta → fechado</div></div>
+            </div>
+            {vendas.porEtapa.map((e) => {
+              const mx = Math.max(1, ...vendas.porEtapa.map((x) => x.n))
+              return (
+                <div key={e.lbl} style={{ display: 'flex', alignItems: 'center', gap: 10, marginBottom: 6, fontSize: 12 }}>
+                  <div style={{ flex: '0 0 110px', textAlign: 'right', color: 'var(--ink3)' }}>{e.lbl}</div>
+                  <div style={{ flex: 1, height: 16, background: 'var(--line2)', borderRadius: 5, overflow: 'hidden' }}>
+                    <div style={{ height: '100%', width: (e.n / mx * 100) + '%', background: 'var(--accent)', borderRadius: 5 }} />
+                  </div>
+                  <div className="mono" style={{ flex: '0 0 32px', fontWeight: 600 }}>{e.n}</div>
+                </div>
+              )
+            })}
+          </div>
+        )}
+
         <div className="grid-kpi" style={{ gridTemplateColumns: isStaff ? '' : 'repeat(3,1fr)' }}>
           <div className="card kpi"><div className="k">Obras ativas</div><div className="v">{ativas}</div><div className="dsc">em andamento</div></div>
           <div className="card kpi"><div className="k">Progresso médio</div><div className="v">{pmed}%</div><div className="dsc">das etapas</div></div>
           {isStaff && <div className="card kpi"><div className="k">Orçado (total)</div><div className="v">{BRL(orc)}</div><div className="dsc">contratos em curso</div></div>}
           <div className="card kpi"><div className="k">Total de obras</div><div className="v">{obras.length}</div><div className="dsc">cadastradas</div></div>
         </div>
+
+        {isStaff && caixa && (
+          <div className="grid-kpi" style={{ gridTemplateColumns: 'repeat(3,1fr)', marginBottom: 16 }}>
+            <div className="card kpi"><div className="k">Custos lançados</div><div className="v">{BRL(caixa.total)}</div><div className="dsc">todas as obras</div></div>
+            <div className="card kpi"><div className="k">Pago</div><div className="v" style={{ color: 'var(--ok)' }}>{BRL(caixa.pago)}</div><div className="dsc">liquidado</div></div>
+            <div className="card kpi"><div className="k">Pendente</div><div className="v" style={{ color: 'var(--warn)' }}>{BRL(caixa.pendente)}</div><div className="dsc">a pagar</div></div>
+          </div>
+        )}
 
         <div className="card" style={{ padding: 18 }}>
           <div className="sec-title" style={{ margin: '0 0 12px' }}>Progresso por obra</div>
