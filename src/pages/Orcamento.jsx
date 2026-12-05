@@ -1,6 +1,6 @@
 import { useState, useEffect } from 'react'
 import { useNavigate, useLocation } from 'react-router-dom'
-import { BRL, listOrcamentos, setOrcamentoStatus, aprovarOrcamento, orcamentoParaObra, updateOrcamentoMeta, deleteOrcamento } from '../lib/data'
+import { BRL, listOrcamentos, setOrcamentoStatus, aprovarOrcamento, orcamentoParaObra, updateOrcamentoMeta, deleteOrcamento, getOrcamentoItens, updateOrcamentoItens } from '../lib/data'
 import { useAuth } from '../lib/auth'
 import OrcamentoWizard from './OrcamentoWizard'
 
@@ -39,6 +39,21 @@ function OrcamentosSalvos() {
   const [orcs, setOrcs] = useState(null)
   const [msg, setMsg] = useState('')
   const [edit, setEdit] = useState(null)
+  const [detail, setDetail] = useState(null)   // orçamento aberto (ver itens)
+  const [itens, setItens] = useState(null)      // itens do orçamento aberto
+  const [savingI, setSavingI] = useState(false)
+
+  async function abrirItens(o) {
+    setDetail(o); setItens(null)
+    try { setItens(await getOrcamentoItens(o.id)) } catch { setItens([]) }
+  }
+  async function salvarItens() {
+    setSavingI(true)
+    try {
+      const total = await updateOrcamentoItens(detail.id, itens)
+      setDetail({ ...detail, total }); load()
+    } finally { setSavingI(false) }
+  }
 
   async function load() { try { setOrcs(await listOrcamentos()) } catch { setOrcs([]) } }
   useEffect(() => { load() }, [])
@@ -98,6 +113,7 @@ function OrcamentosSalvos() {
                   </td>
                   <td style={{ padding: '11px 14px', textAlign: 'right' }}>
                     <div style={{ display: 'flex', gap: 6, alignItems: 'center', justifyContent: 'flex-end' }}>
+                      <button className="btn ghost" style={{ fontSize: 12, padding: '6px 10px' }} onClick={() => abrirItens(o)}>Itens / preços</button>
                       {o.obra_id
                         ? <button className="btn ghost" style={{ fontSize: 12, padding: '6px 10px' }} onClick={() => nav('/obra/' + o.obra_id)}>Ver obra</button>
                         : <button className="btn" style={{ fontSize: 12, padding: '6px 10px' }} onClick={() => converter(o)}>Virar obra</button>}
@@ -109,6 +125,69 @@ function OrcamentosSalvos() {
               ))}
             </tbody>
           </table>
+        </div>
+      )}
+
+      {detail && (
+        <div onClick={() => setDetail(null)} style={{ position: 'fixed', inset: 0, background: 'rgba(0,0,0,.45)', zIndex: 50, display: 'grid', placeItems: 'center', padding: 20 }}>
+          <div onClick={(e) => e.stopPropagation()} className="card" style={{ padding: 0, width: 'min(860px,100%)', maxHeight: '88vh', display: 'flex', flexDirection: 'column' }}>
+            <div style={{ padding: '16px 20px', borderBottom: '1px solid var(--line)', display: 'flex', alignItems: 'center', gap: 10 }}>
+              <div style={{ flex: 1 }}>
+                <div className="sec-title" style={{ margin: 0 }}>Itens · {detail.numero || ''} <span className="muted" style={{ fontWeight: 400 }}>— {detail.cliente_nome || ''}</span></div>
+                <div className="muted" style={{ fontSize: 11.5, marginTop: 2 }}>Preencha o preço unitário onde faltar. Dá pra ver o custo por ambiente.</div>
+              </div>
+              <button className="muted" onClick={() => setDetail(null)} style={{ fontSize: 20, cursor: 'pointer' }}>×</button>
+            </div>
+            <div style={{ overflowY: 'auto', padding: '8px 20px 16px' }}>
+              {itens === null ? <div className="muted" style={{ padding: 16, fontSize: 13 }}>Carregando…</div>
+                : itens.length === 0 ? <div className="muted" style={{ padding: 16, fontSize: 13 }}>Esse orçamento não tem itens.</div>
+                : (() => {
+                  const grupos = {}
+                  itens.forEach((it, idx) => { const a = it.ambiente || 'Geral / obra toda'; (grupos[a] = grupos[a] || []).push({ ...it, _idx: idx }) })
+                  const setVal = (idx, campo, val) => setItens(itens.map((x, i) => i === idx ? { ...x, [campo]: val } : x))
+                  const subAmb = (arr) => arr.reduce((t, it) => t + (Number(it.qtd) || 0) * (Number(it.valor_unit) || 0), 0)
+                  const totalGeral = itens.reduce((t, it) => t + (Number(it.qtd) || 0) * (Number(it.valor_unit) || 0), 0)
+                  return (<>
+                    {Object.entries(grupos).map(([amb, arr]) => (
+                      <div key={amb} style={{ marginTop: 14 }}>
+                        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'baseline', borderBottom: '2px solid var(--line)', paddingBottom: 5 }}>
+                          <div style={{ fontWeight: 700, fontSize: 13 }}>🏠 {amb}</div>
+                          <div className="mono" style={{ fontSize: 12.5, fontWeight: 700 }}>{BRL(subAmb(arr))}</div>
+                        </div>
+                        <table style={{ width: '100%', borderCollapse: 'collapse' }}>
+                          <tbody>
+                            {arr.map((it) => (
+                              <tr key={it.id || it._idx} style={{ borderBottom: '1px solid var(--line2)' }}>
+                                <td style={{ padding: '8px 6px 8px 0', fontSize: 12.5 }}>
+                                  <div style={{ fontWeight: 600 }}>{it.item}</div>
+                                  <div className="muted" style={{ fontSize: 10.5 }}>{[it.categoria, it.grupo_cat].filter(Boolean).join(' · ')}</div>
+                                </td>
+                                <td style={{ padding: '8px 6px', width: 70 }}>
+                                  <input type="number" value={it.qtd ?? ''} onChange={(e) => setVal(it._idx, 'qtd', e.target.value)} style={{ ...inpMdl, textAlign: 'right', padding: '6px 8px' }} />
+                                </td>
+                                <td className="muted" style={{ padding: '8px 4px', fontSize: 11.5, width: 40 }}>{it.unidade || 'un'}</td>
+                                <td style={{ padding: '8px 6px', width: 120 }}>
+                                  <input type="number" placeholder="preço un." value={it.valor_unit ?? ''} onChange={(e) => setVal(it._idx, 'valor_unit', e.target.value)} style={{ ...inpMdl, textAlign: 'right', padding: '6px 8px', background: (Number(it.valor_unit) > 0 ? 'var(--surface,#fff)' : 'rgba(210,120,60,.08)') }} />
+                                </td>
+                                <td className="mono" style={{ padding: '8px 0 8px 6px', textAlign: 'right', fontSize: 12.5, width: 110, fontWeight: 600 }}>{BRL((Number(it.qtd) || 0) * (Number(it.valor_unit) || 0))}</td>
+                              </tr>
+                            ))}
+                          </tbody>
+                        </table>
+                      </div>
+                    ))}
+                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginTop: 18, paddingTop: 12, borderTop: '2px solid var(--ink,#222)' }}>
+                      <div style={{ fontWeight: 700, fontSize: 14 }}>Total</div>
+                      <div className="mono" style={{ fontWeight: 700, fontSize: 16 }}>{BRL(totalGeral)}</div>
+                    </div>
+                  </>)
+                })()}
+            </div>
+            <div style={{ padding: '12px 20px', borderTop: '1px solid var(--line)', display: 'flex', gap: 8, justifyContent: 'flex-end' }}>
+              <button className="btn ghost" onClick={() => setDetail(null)}>Fechar</button>
+              {itens && itens.length > 0 && <button className="btn" disabled={savingI} onClick={salvarItens}>{savingI ? 'Salvando…' : 'Salvar preços'}</button>}
+            </div>
+          </div>
         </div>
       )}
 
