@@ -312,8 +312,20 @@ export async function deleteOrcamento(id) {
   if (error) throw error
 }
 export async function getOrcamentoItens(id) {
-  const { data } = await supabase.from('orcamento_itens').select('*').eq('orcamento_id', id)
+  const { data } = await supabase.from('orcamento_itens').select('*').eq('orcamento_id', id).order('categoria')
   return data || []
+}
+// salva preços/quantidades editados dos itens e recalcula o total do orçamento
+export async function updateOrcamentoItens(orcId, itens) {
+  for (const it of itens) {
+    if (!it.id) continue
+    await supabase.from('orcamento_itens').update({
+      qtd: Number(it.qtd) || 0, valor_unit: Number(it.valor_unit) || 0,
+    }).eq('id', it.id)
+  }
+  const total = itens.reduce((t, it) => t + (Number(it.qtd) || 0) * (Number(it.valor_unit) || 0), 0)
+  await supabase.from('orcamentos').update({ total }).eq('id', orcId)
+  return total
 }
 // classifica um item do orçamento em mão de obra ou material (heurística)
 function categoriaCusto(cat, item) {
