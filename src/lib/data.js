@@ -321,6 +321,7 @@ export async function updateOrcamentoItens(orcId, itens) {
     if (!it.id) continue
     await supabase.from('orcamento_itens').update({
       qtd: Number(it.qtd) || 0, valor_unit: Number(it.valor_unit) || 0,
+      fornecedor: it.fornecedor || null, produto: it.produto || null,
     }).eq('id', it.id)
   }
   const total = itens.reduce((t, it) => t + (Number(it.qtd) || 0) * (Number(it.valor_unit) || 0), 0)
