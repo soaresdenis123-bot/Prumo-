@@ -1,6 +1,6 @@
 import { useState, useEffect } from 'react'
 import { useNavigate, useLocation } from 'react-router-dom'
-import { BRL, listOrcamentos, setOrcamentoStatus, aprovarOrcamento, orcamentoParaObra, updateOrcamentoMeta, deleteOrcamento, getOrcamentoItens, updateOrcamentoItens } from '../lib/data'
+import { BRL, listOrcamentos, setOrcamentoStatus, aprovarOrcamento, orcamentoParaObra, updateOrcamentoMeta, deleteOrcamento, getOrcamentoItens, updateOrcamentoItens, listProdutosComFornecedor } from '../lib/data'
 import { useAuth } from '../lib/auth'
 import OrcamentoWizard from './OrcamentoWizard'
 
@@ -42,9 +42,11 @@ function OrcamentosSalvos() {
   const [detail, setDetail] = useState(null)   // orçamento aberto (ver itens)
   const [itens, setItens] = useState(null)      // itens do orçamento aberto
   const [savingI, setSavingI] = useState(false)
+  const [catalogo, setCatalogo] = useState([])  // produtos dos fornecedores
 
   async function abrirItens(o) {
     setDetail(o); setItens(null)
+    try { listProdutosComFornecedor().then(setCatalogo).catch(() => setCatalogo([])) } catch { /* ignore */ }
     try { setItens(await getOrcamentoItens(o.id)) } catch { setItens([]) }
   }
   async function salvarItens() {
@@ -116,7 +118,9 @@ function OrcamentosSalvos() {
                       <button className="btn ghost" style={{ fontSize: 12, padding: '6px 10px' }} onClick={() => abrirItens(o)}>Itens / preços</button>
                       {o.obra_id
                         ? <button className="btn ghost" style={{ fontSize: 12, padding: '6px 10px' }} onClick={() => nav('/obra/' + o.obra_id)}>Ver obra</button>
-                        : <button className="btn" style={{ fontSize: 12, padding: '6px 10px' }} onClick={() => converter(o)}>Virar obra</button>}
+                        : o.status === 'aprovado'
+                          ? <button className="btn" style={{ fontSize: 12, padding: '6px 10px' }} onClick={() => converter(o)}>Virar obra</button>
+                          : <span className="muted" title="O orçamento precisa ser aprovado pelo cliente antes de virar obra. Mude o status para Aprovado." style={{ fontSize: 11, padding: '6px 8px', border: '1px dashed var(--line)', borderRadius: 7 }}>Aprovar p/ virar obra</span>}
                       <button className="muted" title="Editar" onClick={() => setEdit({ ...o })} style={{ fontSize: 15, cursor: 'pointer' }}>✏️</button>
                       <button className="muted" title="Excluir" onClick={() => remover(o)} style={{ fontSize: 16, cursor: 'pointer', color: 'var(--crit,#b23)' }}>×</button>
                     </div>
@@ -145,6 +149,13 @@ function OrcamentosSalvos() {
                   const grupos = {}
                   itens.forEach((it, idx) => { const a = it.ambiente || 'Geral / obra toda'; (grupos[a] = grupos[a] || []).push({ ...it, _idx: idx }) })
                   const setVal = (idx, campo, val) => setItens(itens.map((x, i) => i === idx ? { ...x, [campo]: val } : x))
+                  const setItem = (idx, patch) => setItens(itens.map((x, i) => i === idx ? { ...x, ...patch } : x))
+                  const escolherProduto = (idx, pid) => {
+                    if (!pid) { setItem(idx, { produto: '', fornecedor: '' }); return }
+                    const p = catalogo.find((c) => String(c.id) === String(pid))
+                    if (p) setItem(idx, { produto: p.produto, fornecedor: p.fornecedor || '', valor_unit: p.valor, unidade: p.unidade || 'un' })
+                  }
+                  const prodId = (it) => { const p = catalogo.find((c) => c.produto === it.produto && (c.fornecedor || '') === (it.fornecedor || '')); return p ? p.id : '' }
                   const subAmb = (arr) => arr.reduce((t, it) => t + (Number(it.qtd) || 0) * (Number(it.valor_unit) || 0), 0)
                   const totalGeral = itens.reduce((t, it) => t + (Number(it.qtd) || 0) * (Number(it.valor_unit) || 0), 0)
                   return (<>
@@ -160,7 +171,15 @@ function OrcamentosSalvos() {
                               <tr key={it.id || it._idx} style={{ borderBottom: '1px solid var(--line2)' }}>
                                 <td style={{ padding: '8px 6px 8px 0', fontSize: 12.5 }}>
                                   <div style={{ fontWeight: 600 }}>{it.item}</div>
-                                  <div className="muted" style={{ fontSize: 10.5 }}>{[it.categoria, it.grupo_cat].filter(Boolean).join(' · ')}</div>
+                                  <div className="muted" style={{ fontSize: 10.5, marginBottom: 4 }}>{[it.categoria, it.grupo_cat].filter(Boolean).join(' · ')}</div>
+                                  <select value={prodId(it)} onChange={(e) => escolherProduto(it._idx, e.target.value)} style={{ ...inpMdl, padding: '5px 7px', fontSize: 11.5, maxWidth: 320 }}>
+                                    <option value="">— material / fornecedor (manual) —</option>
+                                    {catalogo.map((p) => <option key={p.id} value={p.id}>{p.produto} — {p.fornecedor || 's/ fornecedor'} (R$ {p.valor}/{p.unidade || 'un'})</option>)}
+                                  </select>
+                                  {!prodId(it) && (
+                                    <input placeholder="fornecedor (manual, opcional)" value={it.fornecedor || ''} onChange={(e) => setVal(it._idx, 'fornecedor', e.target.value)} style={{ ...inpMdl, padding: '5px 7px', fontSize: 11.5, maxWidth: 320, marginTop: 4 }} />
+                                  )}
+                                  {prodId(it) && <div style={{ fontSize: 10.5, color: 'var(--ok,#2a7)', marginTop: 2 }}>✓ {it.produto} · {it.fornecedor}</div>}
                                 </td>
                                 <td style={{ padding: '8px 6px', width: 70 }}>
                                   <input type="number" value={it.qtd ?? ''} onChange={(e) => setVal(it._idx, 'qtd', e.target.value)} style={{ ...inpMdl, textAlign: 'right', padding: '6px 8px' }} />
