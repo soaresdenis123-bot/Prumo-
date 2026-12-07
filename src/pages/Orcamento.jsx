@@ -105,7 +105,9 @@ function OrcamentosSalvos() {
                 <tr key={o.id} style={{ borderBottom: '1px solid var(--line2)' }}>
                   <td className="mono" style={{ padding: '11px 14px', fontSize: 12.5 }}>{o.numero || '—'}</td>
                   <td style={{ padding: '11px 14px', fontWeight: 600, fontSize: 13 }}>{o.cliente_nome || '—'}</td>
-                  <td className="muted" style={{ padding: '11px 14px', fontSize: 12.5 }}>{o.descricao || '—'}</td>
+                  <td className="muted" style={{ padding: '11px 14px', fontSize: 12.5, maxWidth: 360 }}>
+                    <div title={o.descricao || ''} style={{ display: '-webkit-box', WebkitLineClamp: 2, WebkitBoxOrient: 'vertical', overflow: 'hidden' }}>{(o.descricao || '—').split('\n')[0]}</div>
+                  </td>
                   <td className="mono" style={{ padding: '11px 14px', textAlign: 'right', fontSize: 13 }}>{BRL(o.total)}</td>
                   <td style={{ padding: '11px 14px' }}>
                     <select value={o.status} onChange={(e) => mudarStatus(o, e.target.value)}
