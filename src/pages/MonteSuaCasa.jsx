@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react'
-import { salvarLeadProjeto } from '../lib/data'
+import { salvarLeadProjeto, preencherLeadCrm } from '../lib/data'
 import { MODELOS } from '../lib/modelos'
 import { SUPERFICIES, superficiesParaAmbiente, AMBIENTES_BASE, ACAB_POR_ID, custoSuperficie, vendaItem, esquadAreaM2,
   ESQ_DORMITORIO_PADRAO, ESQ_PADRAO,
@@ -112,8 +112,19 @@ export default function MonteSuaCasa() {
       '[[SEL]]' + r.json + '[[/SEL]]',
     ].filter(Boolean).join(' · ')
     const payload = { ...form, obs: obsFinal, tipo, padrao, telhado: sel?.telhado || '', modelo: sel ? sel.nome : '' }
-    try { await salvarLeadProjeto(payload); notificar(payload); setEnviado(true) }
-    catch (e) { setErro('Não deu pra enviar agora. Tente de novo ou fale com a gente no WhatsApp.') }
+    const crmId = new URLSearchParams(window.location.search).get('crm')
+    try {
+      if (crmId) {
+        // veio de um lead do CRM: enriquece o lead existente, sem duplicar
+        await preencherLeadCrm(crmId, {
+          est: { tipo, modelo: sel ? sel.nome : '', padrao, telhado: sel?.telhado || '', cidade: form.cidade },
+          briefing: obsFinal, nome: form.nome, contato: form.contato, cidade: form.cidade,
+        })
+      } else {
+        await salvarLeadProjeto(payload); notificar(payload)
+      }
+      setEnviado(true)
+    } catch (e) { setErro('Não deu pra enviar agora. Tente de novo ou fale com a gente no WhatsApp.') }
     setSalvando(false)
   }
 
@@ -287,12 +298,12 @@ export default function MonteSuaCasa() {
           </div>
         </div>
 
-        {/* ESTIMATIVA */}
+        {/* RESUMO DA CASA (sem preço — o orçamento é preparado pela equipe) */}
         <div className="card" style={{ padding: 20, marginTop: 16, background: 'var(--ink)', color: 'var(--bg,#fff)', border: 'none' }}>
-          <div style={{ fontSize: 11, letterSpacing: '.18em', textTransform: 'uppercase', opacity: .7, fontWeight: 700 }}>Estimativa de investimento</div>
-          <div style={{ fontSize: 'clamp(24px,5vw,34px)', fontWeight: 800, letterSpacing: '-.5px', marginTop: 6 }}>De {brl(est.min)} <span style={{ opacity: .55, fontWeight: 500 }}>a</span> {brl(est.max)}</div>
+          <div style={{ fontSize: 11, letterSpacing: '.18em', textTransform: 'uppercase', opacity: .7, fontWeight: 700 }}>Sua casa</div>
+          <div style={{ fontSize: 'clamp(22px,4.5vw,30px)', fontWeight: 800, letterSpacing: '-.5px', marginTop: 6 }}>{est.areaTotal} m² · {ambientes.length} ambiente{ambientes.length !== 1 ? 's' : ''}</div>
           <div style={{ fontSize: 12.5, opacity: .78, marginTop: 8, maxWidth: 620 }}>
-            {est.areaTotal} m² em {ambientes.length} ambientes, chave na mão. Inclui estrutura, mão de obra e os acabamentos que você escolheu. O valor final é fechado na reunião de diagnóstico.
+            Steel frame, chave na mão, com a estrutura, a mão de obra e os acabamentos que você escolheu. A equipe da MS prepara o seu orçamento e apresenta na reunião de diagnóstico.
           </div>
         </div>
 
