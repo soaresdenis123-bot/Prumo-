@@ -1,5 +1,5 @@
 import { useState, useEffect } from 'react'
-import { listMateriais, upsertMaterial, deleteMaterial, listFornecedores, BRL } from '../lib/data'
+import { listMateriais, upsertMaterial, deleteMaterial, listFornecedores, uploadImagemMaterial, BRL } from '../lib/data'
 
 /* =========================================================================
  *  MATERIAIS — catálogo editável das opções do "Monte sua casa".
@@ -24,7 +24,16 @@ export default function Materiais() {
   const [edit, setEdit] = useState(null)
   const [novo, setNovo] = useState(false)
   const [busy, setBusy] = useState(false)
+  const [subindo, setSubindo] = useState(false)
   const [msg, setMsg] = useState('')
+
+  async function subirFoto(file) {
+    if (!file) return
+    setSubindo(true)
+    try { const url = await uploadImagemMaterial(file); setEdit((e) => ({ ...e, img: url })) }
+    catch (err) { setMsg('Erro no upload da foto: ' + (err.message || err) + ' (confira se existe um bucket público "catalogo" no Supabase)') }
+    finally { setSubindo(false) }
+  }
 
   async function load() { try { setRows(await listMateriais(false)) } catch { setRows([]) } }
   useEffect(() => { load(); listFornecedores().then(setForns).catch(() => {}) }, [])
@@ -148,7 +157,16 @@ export default function Materiais() {
                 <select style={inp} value={edit.fornecedor_id || ''} onChange={(e) => setEdit({ ...edit, fornecedor_id: e.target.value })}>
                   <option value="">—</option>{forns.map((f) => <option key={f.id} value={f.id}>{f.nome}</option>)}
                 </select></div>
-              <div className="field"><label>Imagem (URL, opcional)</label><input style={inp} value={edit.img || ''} onChange={(e) => setEdit({ ...edit, img: e.target.value })} placeholder="https://..." /></div>
+              <div className="field"><label>Imagem</label>
+                <div style={{ display: 'flex', gap: 10, alignItems: 'center', flexWrap: 'wrap' }}>
+                  {edit.img ? <img src={edit.img} alt="" style={{ width: 70, height: 48, objectFit: 'cover', borderRadius: 7, border: '1px solid var(--line)' }} /> : <div style={{ width: 70, height: 48, borderRadius: 7, border: '1px dashed var(--line)', display: 'grid', placeItems: 'center', fontSize: 10, color: 'var(--ink3)' }}>sem foto</div>}
+                  <label style={{ cursor: 'pointer', color: 'var(--accent2,#b5603a)', fontWeight: 600, fontSize: 12.5 }}>
+                    {subindo ? 'Subindo…' : (edit.img ? 'Trocar foto' : '+ Subir foto')}
+                    <input type="file" accept="image/*" style={{ display: 'none' }} disabled={subindo} onChange={(e) => subirFoto(e.target.files[0])} />
+                  </label>
+                  {edit.img && <button type="button" className="muted" style={{ fontSize: 12, cursor: 'pointer', background: 'none', border: 'none' }} onClick={() => setEdit({ ...edit, img: '' })}>remover</button>}
+                </div>
+                <input style={{ ...inp, marginTop: 8, fontSize: 12 }} value={edit.img || ''} onChange={(e) => setEdit({ ...edit, img: e.target.value })} placeholder="ou cole uma URL de imagem" /></div>
               <label style={{ display: 'flex', gap: 6, alignItems: 'center', cursor: 'pointer', fontSize: 13 }}><input type="checkbox" checked={!!edit.ativo} onChange={(e) => setEdit({ ...edit, ativo: e.target.checked })} /> Ativo (aparece pro cliente)</label>
             </div>
             <div style={{ display: 'flex', gap: 8, justifyContent: 'flex-end', marginTop: 16 }}>
