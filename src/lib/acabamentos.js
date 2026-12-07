@@ -247,7 +247,7 @@ const _reindex = (obj, arr, keyFn = (x) => x.id) => { Object.keys(obj).forEach((
 export async function carregarMateriais() {
   if (_materiaisCarregado) return
   try {
-    const rows = await listMateriais(true) // só ativos
+    const rows = await listMateriais(true, true) // só ativos E visíveis pro cliente
     if (!rows || !rows.length) { _materiaisCarregado = true; return } // mantém o padrão
     const img = (r) => r.img || ACABIMG[r.id] || null
     const grupos = { piso: [], parede: [], teto: [], esquadria: [], loucas: [], telhado: [], paisagismo: [] }
