@@ -311,6 +311,24 @@ export async function deleteOrcamento(id) {
   const { error } = await supabase.from('orcamentos').delete().eq('id', id)
   if (error) throw error
 }
+// ---- catálogo de materiais (opções do Monte sua casa, editável pelo time) ----
+export async function listMateriais(soAtivos = false) {
+  let q = supabase.from('materiais').select('*').order('superficie').order('padrao').order('ordem')
+  if (soAtivos) q = q.eq('ativo', true)
+  const { data, error } = await q
+  if (error) throw error
+  return data || []
+}
+export async function upsertMaterial(m) {
+  const { data, error } = await supabase.from('materiais').upsert(m).select('id').single()
+  if (error) throw error
+  return data?.id
+}
+export async function deleteMaterial(id) {
+  const { error } = await supabase.from('materiais').delete().eq('id', id)
+  if (error) throw error
+}
+
 export async function getOrcamentoItens(id) {
   const { data } = await supabase.from('orcamento_itens').select('*').eq('orcamento_id', id).order('categoria')
   return data || []
