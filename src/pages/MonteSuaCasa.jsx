@@ -16,6 +16,10 @@ const SERVICOS_M2 = 225 // projetos (arquitetura, estrutural, fundação, aprova
 const inp = { width: '100%', padding: '11px 13px', border: '1px solid var(--line)', borderRadius: 10, background: 'var(--surface,#fff)', color: 'var(--ink)', fontSize: 14 }
 let AMBID = 1
 
+const PRAZOS = ['O quanto antes', 'Em 3 a 6 meses', 'Em 6 a 12 meses', 'Mais de 1 ano', 'Só pesquisando']
+const PAGAMENTOS = ['Recursos próprios', 'Financiamento', 'Misto (próprio + financiamento)', 'Ainda não sei']
+const TERRENOS = ['Já tenho o terreno', 'Estou escolhendo', 'Ainda não tenho']
+
 export default function MonteSuaCasa() {
   const [tipo, setTipo] = useState('terrea')
   const [telhado, setTelhado] = useState('todos')
@@ -24,7 +28,7 @@ export default function MonteSuaCasa() {
   const [cobertura, setCobertura] = useState(null) // id do telhado
   const [paisagismo, setPaisagismo] = useState(null) // id do paisagismo
   const [picker, setPicker] = useState(null) // { idx, superficie }
-  const [form, setForm] = useState({ nome: '', contato: '', cidade: '', obs: '' })
+  const [form, setForm] = useState({ nome: '', contato: '', email: '', cidade: '', prazo: '', pagamento: '', terreno: '', area: '', obs: '' })
   const [enviado, setEnviado] = useState(false)
   const [erro, setErro] = useState('')
   const [salvando, setSalvando] = useState(false)
@@ -105,12 +109,18 @@ export default function MonteSuaCasa() {
     if (!form.nome || !form.contato) { setErro('Preencha seu nome e um contato (WhatsApp ou e-mail).'); return }
     setSalvando(true); setErro('')
     const r = selecoesResumo()
+    const intencao = [
+      form.email && 'E-mail: ' + form.email,
+      form.prazo && 'Pretende construir: ' + form.prazo,
+      form.pagamento && 'Pagamento: ' + form.pagamento,
+      form.terreno && 'Terreno: ' + form.terreno,
+    ].filter(Boolean).join(' · ')
     const obsFinal = caminho === 'zero'
-      ? ['PROJETO PERSONALIZADO DO ZERO (com arquiteto da MS)', form.obs && 'Obs: ' + form.obs].filter(Boolean).join(' · ')
+      ? ['PROJETO PERSONALIZADO DO ZERO (com arquiteto da MS)', form.area && 'Área desejada: ~' + form.area + ' m²', intencao, form.obs && 'Sonho: ' + form.obs].filter(Boolean).join(' · ')
       : [
           `~${est.areaTotal} m² · ${ambientes.length} ambientes`,
           r.texto && 'Ambientes: ' + r.texto,
-          `Estimativa: De ${brl(est.min)} a ${brl(est.max)} (a depender dos materiais)`,
+          intencao,
           form.obs && 'Obs: ' + form.obs,
           '[[SEL]]' + r.json + '[[/SEL]]',
         ].filter(Boolean).join(' · ')
@@ -145,8 +155,8 @@ export default function MonteSuaCasa() {
     <>{header}
       <div className="content" style={{ maxWidth: 640, margin: '0 auto', textAlign: 'center', paddingTop: 60 }}>
         <div style={{ fontSize: 46 }}>🏡</div>
-        <h1 className="pg" style={{ marginTop: 8 }}>Recebemos o seu sonho, {form.nome.split(' ')[0]}.</h1>
-        <p className="pg-sub" style={{ maxWidth: 470, margin: '10px auto 0' }}>A equipe da MS vai te chamar para a reunião de diagnóstico com a sua casa já esboçada. Fique de olho no seu contato.</p>
+        <h1 className="pg" style={{ marginTop: 8 }}>Recebemos sua solicitação, {form.nome.split(' ')[0]}!</h1>
+        <p className="pg-sub" style={{ maxWidth: 480, margin: '10px auto 0' }}>Vamos preparar um orçamento detalhado da sua casa e entrar em contato com você o mais breve possível. Fique de olho no seu WhatsApp e e-mail.</p>
         <a className="btn" style={{ marginTop: 26, display: 'inline-flex' }} href="https://msconstrucoesinteligentes.com.br" target="_blank" rel="noopener">Conhecer a MS</a>
       </div>
     </>
@@ -190,12 +200,19 @@ export default function MonteSuaCasa() {
           <div className="pg-sub" style={{ margin: '8px auto 0' }}>Conta pra gente o seu sonho. Nosso arquiteto vai criar o projeto do zero, no seu terreno, e marcar uma reunião de diagnóstico.</div>
         </div>
         <div className="card" style={{ padding: 20, marginTop: 18, display: 'grid', gap: 12 }}>
-          <div className="field"><label>Seu nome</label><input style={inp} value={form.nome} onChange={(e) => setForm({ ...form, nome: e.target.value })} /></div>
-          <div className="field"><label>WhatsApp ou e-mail</label><input style={inp} value={form.contato} onChange={(e) => setForm({ ...form, contato: e.target.value })} /></div>
-          <div className="field"><label>Cidade da obra</label><input style={inp} value={form.cidade} onChange={(e) => setForm({ ...form, cidade: e.target.value })} /></div>
-          <div className="field"><label>Conta um pouco do seu sonho (terreno, estilo, nº de quartos, referências…)</label><textarea style={{ ...inp, minHeight: 90, fontFamily: 'inherit' }} value={form.obs} onChange={(e) => setForm({ ...form, obs: e.target.value })} /></div>
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit,minmax(200px,1fr))', gap: 12 }}>
+            <div className="field"><label>Seu nome</label><input style={inp} value={form.nome} onChange={(e) => setForm({ ...form, nome: e.target.value })} /></div>
+            <div className="field"><label>WhatsApp</label><input style={inp} value={form.contato} onChange={(e) => setForm({ ...form, contato: e.target.value })} /></div>
+            <div className="field"><label>E-mail</label><input style={inp} value={form.email} onChange={(e) => setForm({ ...form, email: e.target.value })} /></div>
+            <div className="field"><label>Cidade da obra</label><input style={inp} value={form.cidade} onChange={(e) => setForm({ ...form, cidade: e.target.value })} /></div>
+            <div className="field"><label>Área desejada (m²)</label><input type="number" style={inp} value={form.area} onChange={(e) => setForm({ ...form, area: e.target.value })} placeholder="aprox." /></div>
+            <div className="field"><label>Quando pretende construir?</label><select style={inp} value={form.prazo} onChange={(e) => setForm({ ...form, prazo: e.target.value })}><option value="">—</option>{PRAZOS.map((p) => <option key={p} value={p}>{p}</option>)}</select></div>
+            <div className="field"><label>Forma de pagamento</label><select style={inp} value={form.pagamento} onChange={(e) => setForm({ ...form, pagamento: e.target.value })}><option value="">—</option>{PAGAMENTOS.map((p) => <option key={p} value={p}>{p}</option>)}</select></div>
+            <div className="field"><label>Terreno</label><select style={inp} value={form.terreno} onChange={(e) => setForm({ ...form, terreno: e.target.value })}><option value="">—</option>{TERRENOS.map((t) => <option key={t} value={t}>{t}</option>)}</select></div>
+          </div>
+          <div className="field"><label>Conta um pouco do seu sonho (estilo, nº de quartos, referências…)</label><textarea style={{ ...inp, minHeight: 80, fontFamily: 'inherit' }} value={form.obs} onChange={(e) => setForm({ ...form, obs: e.target.value })} /></div>
           {erro && <div style={{ color: 'var(--crit,#b23)', fontSize: 12.5 }}>{erro}</div>}
-          <button className="btn" disabled={salvando} onClick={enviar} style={{ justifyContent: 'center' }}>{salvando ? 'Enviando…' : 'Falar com o arquiteto'}</button>
+          <button className="btn" disabled={salvando} onClick={enviar} style={{ justifyContent: 'center' }}>{salvando ? 'Enviando…' : 'Enviar e falar com o arquiteto'}</button>
           <div className="muted" style={{ fontSize: 11.5, textAlign: 'center' }}>Sem compromisso e sem custo. O primeiro passo é uma reunião de diagnóstico.</div>
         </div>
       </div>
@@ -367,8 +384,12 @@ export default function MonteSuaCasa() {
           <div className="pg-sub" style={{ fontSize: 13, margin: '-2px 0 14px' }}>Sem compromisso e sem custo. O primeiro passo é uma reunião de diagnóstico.</div>
           <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit,minmax(220px,1fr))', gap: 12 }}>
             <div className="field"><label>Seu nome</label><input style={inp} value={form.nome} onChange={(e) => setForm({ ...form, nome: e.target.value })} /></div>
-            <div className="field"><label>WhatsApp ou e-mail</label><input style={inp} value={form.contato} onChange={(e) => setForm({ ...form, contato: e.target.value })} /></div>
+            <div className="field"><label>WhatsApp</label><input style={inp} value={form.contato} onChange={(e) => setForm({ ...form, contato: e.target.value })} /></div>
+            <div className="field"><label>E-mail</label><input style={inp} value={form.email} onChange={(e) => setForm({ ...form, email: e.target.value })} /></div>
             <div className="field"><label>Cidade da obra</label><input style={inp} value={form.cidade} onChange={(e) => setForm({ ...form, cidade: e.target.value })} /></div>
+            <div className="field"><label>Quando pretende construir?</label><select style={inp} value={form.prazo} onChange={(e) => setForm({ ...form, prazo: e.target.value })}><option value="">—</option>{PRAZOS.map((p) => <option key={p} value={p}>{p}</option>)}</select></div>
+            <div className="field"><label>Forma de pagamento</label><select style={inp} value={form.pagamento} onChange={(e) => setForm({ ...form, pagamento: e.target.value })}><option value="">—</option>{PAGAMENTOS.map((p) => <option key={p} value={p}>{p}</option>)}</select></div>
+            <div className="field"><label>Terreno</label><select style={inp} value={form.terreno} onChange={(e) => setForm({ ...form, terreno: e.target.value })}><option value="">—</option>{TERRENOS.map((t) => <option key={t} value={t}>{t}</option>)}</select></div>
             <div className="field"><label>Quero contar um pouco (opcional)</label><input style={inp} value={form.obs} onChange={(e) => setForm({ ...form, obs: e.target.value })} placeholder="Ex.: terreno em declive..." /></div>
           </div>
           {erro && <div style={{ color: 'var(--crit,#b23)', fontSize: 13, marginTop: 10 }}>{erro}</div>}
