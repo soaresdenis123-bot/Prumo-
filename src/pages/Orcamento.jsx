@@ -18,7 +18,7 @@ export default function Orcamento() {
         <div className="pg-head"><div><h1 className="pg">Orçamento</h1>
           <div className="pg-sub">Do sonho ao valor — escolha o tipo de casa, monte os cômodos e a plataforma gera o orçamento detalhado. Aprovou, vira a lista de custos da obra.</div></div></div>
 
-        <OrcamentosSalvos />
+        <OrcamentosSalvos lead={lead} />
 
         <div className="sec-title">{lead ? `Novo orçamento · a partir do lead ${lead.nome || ''}` : 'Novo orçamento'}</div>
         {lead && <div className="muted" style={{ fontSize: 12.5, margin: '-4px 0 10px' }}>Puxamos o que o cliente já informou. Refine os itens e salve — ao aprovar, ele vira cliente automaticamente.</div>}
@@ -33,7 +33,7 @@ const STATUS = {
   rascunho: { label: 'Rascunho', cls: 'pend' }, enviado: { label: 'Enviado', cls: 'prog' },
   aprovado: { label: 'Aprovado', cls: 'ok' }, recusado: { label: 'Recusado', cls: 'crit' },
 }
-function OrcamentosSalvos() {
+function OrcamentosSalvos({ lead }) {
   const nav = useNavigate()
   const { session } = useAuth()
   const [orcs, setOrcs] = useState(null)
@@ -43,6 +43,7 @@ function OrcamentosSalvos() {
   const [itens, setItens] = useState(null)      // itens do orçamento aberto
   const [savingI, setSavingI] = useState(false)
   const [catalogo, setCatalogo] = useState([])  // produtos dos fornecedores
+  const [autoAberto, setAutoAberto] = useState(false) // abre o detalhe 1x ao vir de um lead
 
   async function abrirItens(o) {
     setDetail(o); setItens(null)
@@ -57,8 +58,19 @@ function OrcamentosSalvos() {
     } finally { setSavingI(false) }
   }
 
-  async function load() { try { setOrcs(await listOrcamentos()) } catch { setOrcs([]) } }
-  useEffect(() => { load() }, [])
+  async function load() {
+    try {
+      let all = await listOrcamentos()
+      if (lead) {
+        const nome = (lead.nome || '').trim().toLowerCase()
+        all = all.filter((o) => (o.lead_id && o.lead_id === lead.id) || (nome && (o.cliente_nome || '').trim().toLowerCase() === nome))
+      }
+      setOrcs(all)
+      // vindo de um lead que já tem orçamento: abre o detalhado na hora (1x)
+      if (lead && all.length > 0 && !autoAberto) { setAutoAberto(true); abrirItens(all[0]) }
+    } catch { setOrcs([]) }
+  }
+  useEffect(() => { load() }, [lead && lead.id])
 
   async function salvarEdit() {
     const { id, cliente_nome, descricao, cidade, validade_dias } = edit
@@ -89,7 +101,7 @@ function OrcamentosSalvos() {
   return (
     <div style={{ marginBottom: 26 }}>
       <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-        <div className="sec-title" style={{ margin: '0 0 0' }}>Meus orçamentos <span className="muted" style={{ fontWeight: 400 }}>· {orcs.length}</span></div>
+        <div className="sec-title" style={{ margin: '0 0 0' }}>{lead ? `Orçamentos de ${lead.nome || 'este lead'}` : 'Meus orçamentos'} <span className="muted" style={{ fontWeight: 400 }}>· {orcs.length}</span></div>
         {msg && <span style={{ fontSize: 12.5, color: 'var(--ok)' }}>{msg}</span>}
       </div>
       {orcs.length === 0 ? (
