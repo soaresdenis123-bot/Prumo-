@@ -1,5 +1,21 @@
 import { useState, useEffect } from 'react'
-import { listMateriais, upsertMaterial, deleteMaterial, listFornecedores, uploadImagemMaterial, listCotacoes, upsertCotacao, deleteCotacao, BRL } from '../lib/data'
+import { listMateriais, upsertMaterial, deleteMaterial, listFornecedores, uploadImagemMaterial, listCotacoesMaterial, upsertCotacaoMaterial, deleteCotacaoMaterial, getOrCreateFornecedor, BRL } from '../lib/data'
+
+// normaliza texto pra casar (minúsculo, sem acento)
+const norm = (s) => String(s || '').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '').trim()
+// número BR: "1.234,56" -> 1234.56
+const numBR = (s) => { const n = parseFloat(String(s || '').replace(/[^\d,.-]/g, '').replace(/\./g, '').replace(',', '.')); return isNaN(n) ? 0 : n }
+// parser CSV simples (vírgula ou ponto-e-vírgula, com aspas)
+function parseCSV(text) {
+  const linhas = String(text || '').split(/\r?\n/).filter((l) => l.trim())
+  if (!linhas.length) return []
+  const delim = (linhas[0].match(/;/g) || []).length > (linhas[0].match(/,/g) || []).length ? ';' : ','
+  const split = (l) => { const out = []; let cur = '', q = false; for (let i = 0; i < l.length; i++) { const c = l[i]; if (c === '"') { if (q && l[i + 1] === '"') { cur += '"'; i++ } else q = !q } else if (c === delim && !q) { out.push(cur); cur = '' } else cur += c } out.push(cur); return out.map((x) => x.trim()) }
+  const head = split(linhas[0]).map(norm)
+  const col = (nomes) => head.findIndex((h) => nomes.some((n) => h.includes(n)))
+  const ci = { material: col(['material', 'item']), fornecedor: col(['fornecedor', 'prestador']), unidade: col(['unidade', 'unid', 'un']), valor: col(['valor', 'preco', 'preço']), mo: col(['mao', 'mão', 'm.o', 'mo']), cond: col(['condic', 'condiç', 'pagamento']) }
+  return linhas.slice(1).map((l) => { const c = split(l); return { material: c[ci.material] || '', fornecedor: c[ci.fornecedor] || '', unidade: c[ci.unidade] || 'un', valor: c[ci.valor] || '', mo: ci.mo >= 0 ? c[ci.mo] : '', cond: ci.cond >= 0 ? c[ci.cond] : '' } }).filter((r) => r.material)
+}
 
 /* =========================================================================
  *  MATERIAIS — catálogo editável das opções do "Monte sua casa".
@@ -32,22 +48,43 @@ export default function Materiais() {
   const [msg, setMsg] = useState('')
   const [cots, setCots] = useState([])
   const [cotForm, setCotForm] = useState(null)   // nova cotação em edição
+  const [csvOpen, setCsvOpen] = useState(false)
+  const [csvText, setCsvText] = useState('')
+  const [csvBusy, setCsvBusy] = useState(false)
+  const [csvReport, setCsvReport] = useState(null)
+
+  async function importarCsv() {
+    setCsvBusy(true); setCsvReport(null)
+    try {
+      const linhas = parseCSV(csvText)
+      let ok = 0; const faltando = []
+      for (const r of linhas) {
+        const m = rows.find((x) => norm(x.nome) === norm(r.material))
+        if (!m) { faltando.push(r.material); continue }
+        const fid = r.fornecedor ? await getOrCreateFornecedor(r.fornecedor) : null
+        await upsertCotacaoMaterial({ material_id: m.id, fornecedor_id: fid, produto: r.material, unidade: r.unidade || 'un', valor: numBR(r.valor), condicao: r.cond || null, mo_valor: r.mo ? numBR(r.mo) : null, mo_unidade: r.unidade || 'm²' })
+        ok++
+      }
+      setCsvReport({ ok, faltando })
+      await load(); listFornecedores().then(setForns).catch(() => {})
+    } catch (e) { setCsvReport({ erro: e.message || String(e) }) } finally { setCsvBusy(false) }
+  }
 
   function novaCotacao() { setCotForm({ fornecedor_id: '', produto: '', unidade: 'un', valor: '', condicao: '', mo_modo: 'mesmo', mo_fornecedor_id: '', mo_valor: '', mo_unidade: 'm²' }) }
   async function salvarCotacao() {
     if (!edit?.id) return
     try {
-      await upsertCotacao({
+      await upsertCotacaoMaterial({
         material_id: edit.id, fornecedor_id: cotForm.fornecedor_id || null,
         produto: cotForm.produto || edit.nome, unidade: cotForm.unidade, valor: cotForm.valor,
         condicao: cotForm.condicao,
         mo_fornecedor_id: cotForm.mo_modo === 'terceiro' ? (cotForm.mo_fornecedor_id || null) : null,
         mo_valor: cotForm.mo_modo === 'sem' ? null : cotForm.mo_valor, mo_unidade: cotForm.mo_unidade,
       })
-      setCotForm(null); setCots(await listCotacoes(edit.id))
+      setCotForm(null); setCots(await listCotacoesMaterial(edit.id))
     } catch (e) { setMsg('Erro na cotação: ' + (e.message || e)) }
   }
-  async function removerCotacao(id) { await deleteCotacao(id); setCots(await listCotacoes(edit.id)) }
+  async function removerCotacao(id) { await deleteCotacaoMaterial(id); setCots(await listCotacoesMaterial(edit.id)) }
 
   async function subirFoto(file) {
     if (!file) return
@@ -69,7 +106,7 @@ export default function Materiais() {
     setNovo(false)
     setEdit({ ...m, compra: m.compra ?? '', mo: m.mo ?? '', venda: m.venda ?? '', fornecedor_id: m.fornecedor_id || '', visivel_cliente: m.visivel_cliente !== false })
     setCots([])
-    try { setCots(await listCotacoes(m.id)) } catch { /* ignore */ }
+    try { setCots(await listCotacoesMaterial(m.id)) } catch { /* ignore */ }
   }
   async function salvar() {
     if (!edit.nome.trim()) { setMsg('Dê um nome ao material.'); return }
@@ -106,7 +143,10 @@ export default function Materiais() {
         <div className="pg-head">
           <div><h1 className="pg">Materiais</h1>
             <div className="pg-sub">As opções que o cliente escolhe no Monte sua casa. Adicione quantos quiser, com preço, padrão, imagem e fornecedor.</div></div>
-          <button className="btn" onClick={abrirNovo}>+ Novo material</button>
+          <div style={{ display: 'flex', gap: 8 }}>
+            <button className="btn ghost" onClick={() => { setCsvOpen(true); setCsvReport(null) }}>↑ Importar CSV</button>
+            <button className="btn" onClick={abrirNovo}>+ Novo material</button>
+          </div>
         </div>
         {msg && <div className="muted" style={{ fontSize: 12.5, color: 'var(--crit,#b23)', margin: '0 0 10px' }}>{msg}</div>}
 
@@ -266,6 +306,35 @@ export default function Materiais() {
             <div style={{ display: 'flex', gap: 8, justifyContent: 'flex-end', marginTop: 16 }}>
               <button className="btn ghost" onClick={() => setEdit(null)}>Fechar</button>
               <button className="btn" disabled={busy} onClick={salvar}>{busy ? 'Salvando…' : 'Salvar material'}</button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {csvOpen && (
+        <div onClick={() => setCsvOpen(false)} style={{ position: 'fixed', inset: 0, background: 'rgba(0,0,0,.45)', zIndex: 50, display: 'grid', placeItems: 'center', padding: 20 }}>
+          <div onClick={(e) => e.stopPropagation()} className="card" style={{ padding: 20, width: 'min(600px,100%)', maxHeight: '88vh', overflowY: 'auto' }}>
+            <div className="sec-title" style={{ marginTop: 0 }}>Importar preços por CSV</div>
+            <div className="muted" style={{ fontSize: 12.5 }}>Colunas (em qualquer ordem): <b>material</b>, <b>fornecedor</b>, <b>unidade</b>, <b>valor</b>, <b>mao_obra</b> (opcional), <b>condicao</b> (opcional). O material é casado pelo nome. Fornecedor novo é criado automático. Aceita vírgula ou ponto-e-vírgula.</div>
+            <div style={{ margin: '10px 0' }}>
+              <label style={{ cursor: 'pointer', color: 'var(--accent2,#b5603a)', fontWeight: 600, fontSize: 12.5 }}>↑ Escolher arquivo .csv
+                <input type="file" accept=".csv,text/csv" style={{ display: 'none' }} onChange={(e) => { const f = e.target.files[0]; if (f) { const rd = new FileReader(); rd.onload = () => setCsvText(String(rd.result)); rd.readAsText(f, 'utf-8') } }} />
+              </label>
+              <span className="muted" style={{ fontSize: 11.5, marginLeft: 10 }}>ou cole o conteúdo abaixo</span>
+            </div>
+            <textarea value={csvText} onChange={(e) => setCsvText(e.target.value)} placeholder={'material;fornecedor;unidade;valor;mao_obra;condicao\nPorcelanato acetinado 60x60 (piso interno);Tumelero;m²;78,90;25,00;30/60/90'} style={{ ...inp, minHeight: 130, fontFamily: 'monospace', fontSize: 12 }} />
+            {csvText && <div className="muted" style={{ fontSize: 11.5, marginTop: 6 }}>{parseCSV(csvText).length} linha(s) detectada(s).</div>}
+            {csvReport && (
+              <div style={{ fontSize: 12.5, marginTop: 10, padding: 10, borderRadius: 8, background: 'var(--surface2)' }}>
+                {csvReport.erro ? <span style={{ color: 'var(--crit,#b23)' }}>Erro: {csvReport.erro}</span> : <>
+                  <b style={{ color: 'var(--ok,#2a7)' }}>{csvReport.ok} cotações importadas.</b>
+                  {csvReport.faltando?.length > 0 && <div className="muted" style={{ marginTop: 4 }}>{csvReport.faltando.length} linha(s) sem material correspondente: {csvReport.faltando.slice(0, 8).join(', ')}{csvReport.faltando.length > 8 ? '…' : ''}. Crie o material primeiro (ou confira o nome).</div>}
+                </>}
+              </div>
+            )}
+            <div style={{ display: 'flex', gap: 8, justifyContent: 'flex-end', marginTop: 14 }}>
+              <button className="btn ghost" onClick={() => setCsvOpen(false)}>Fechar</button>
+              <button className="btn" disabled={csvBusy || !csvText.trim()} onClick={importarCsv}>{csvBusy ? 'Importando…' : 'Importar'}</button>
             </div>
           </div>
         </div>

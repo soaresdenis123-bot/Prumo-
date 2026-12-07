@@ -188,7 +188,7 @@ function OrcamentosSalvos({ lead }) {
                   const escolherProduto = (idx, pid) => {
                     if (!pid) { setItem(idx, { produto: '', fornecedor: '' }); return }
                     const p = catalogo.find((c) => String(c.id) === String(pid))
-                    if (p) setItem(idx, { produto: p.produto, fornecedor: p.fornecedor || '', valor_unit: p.valor, unidade: p.unidade || 'un' })
+                    if (p) setItem(idx, { produto: p.produto, fornecedor: p.fornecedor || '', valor_unit: (Number(p.valor) || 0) + (Number(p.mo_valor) || 0), unidade: p.unidade || 'un' })
                   }
                   const prodId = (it) => { const p = catalogo.find((c) => c.produto === it.produto && (c.fornecedor || '') === (it.fornecedor || '')); return p ? p.id : '' }
                   const subAmb = (arr) => arr.reduce((t, it) => t + (Number(it.qtd) || 0) * (Number(it.valor_unit) || 0), 0)
@@ -209,7 +209,7 @@ function OrcamentosSalvos({ lead }) {
                                   <div className="muted" style={{ fontSize: 10.5, marginBottom: 4 }}>{[it.categoria, it.grupo_cat].filter(Boolean).join(' · ')}</div>
                                   <select value={prodId(it)} onChange={(e) => escolherProduto(it._idx, e.target.value)} style={{ ...inpMdl, padding: '5px 7px', fontSize: 11.5, maxWidth: 320 }}>
                                     <option value="">— material / fornecedor (manual) —</option>
-                                    {catalogo.map((p) => <option key={p.id} value={p.id}>{p.produto} — {p.fornecedor || 's/ fornecedor'} (R$ {p.valor}/{p.unidade || 'un'})</option>)}
+                                    {catalogo.map((p) => <option key={p.id} value={p.id}>{p.produto} — {p.fornecedor || 's/ fornecedor'} (R$ {p.valor}{p.mo_valor ? ' + MO ' + p.mo_valor : ''}/{p.unidade || 'un'})</option>)}
                                   </select>
                                   {!prodId(it) && (
                                     <input placeholder="fornecedor (manual, opcional)" value={it.fornecedor || ''} onChange={(e) => setVal(it._idx, 'fornecedor', e.target.value)} style={{ ...inpMdl, padding: '5px 7px', fontSize: 11.5, maxWidth: 320, marginTop: 4 }} />
