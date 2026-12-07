@@ -28,6 +28,7 @@ export default function MonteSuaCasa() {
   const [enviado, setEnviado] = useState(false)
   const [erro, setErro] = useState('')
   const [salvando, setSalvando] = useState(false)
+  const [caminho, setCaminho] = useState(null) // 'zero' = projeto do zero | 'modelo' = modelo pronto
 
   const padrao = (sel?.padrao === 'alto' || sel?.padrao === 'medio') ? sel.padrao : (tipo === 'sobrado' ? 'alto' : 'medio')
   const lista = useMemo(() => MODELOS.filter((m) => m.tipo === tipo && (telhado === 'todos' || m.telhado === telhado)), [tipo, telhado])
@@ -104,14 +105,16 @@ export default function MonteSuaCasa() {
     if (!form.nome || !form.contato) { setErro('Preencha seu nome e um contato (WhatsApp ou e-mail).'); return }
     setSalvando(true); setErro('')
     const r = selecoesResumo()
-    const obsFinal = [
-      `~${est.areaTotal} m² · ${ambientes.length} ambientes`,
-      r.texto && 'Ambientes: ' + r.texto,
-      `Estimativa: De ${brl(est.min)} a ${brl(est.max)} (a depender dos materiais)`,
-      form.obs && 'Obs: ' + form.obs,
-      '[[SEL]]' + r.json + '[[/SEL]]',
-    ].filter(Boolean).join(' · ')
-    const payload = { ...form, obs: obsFinal, tipo, padrao, telhado: sel?.telhado || '', modelo: sel ? sel.nome : '' }
+    const obsFinal = caminho === 'zero'
+      ? ['PROJETO PERSONALIZADO DO ZERO (com arquiteto da MS)', form.obs && 'Obs: ' + form.obs].filter(Boolean).join(' · ')
+      : [
+          `~${est.areaTotal} m² · ${ambientes.length} ambientes`,
+          r.texto && 'Ambientes: ' + r.texto,
+          `Estimativa: De ${brl(est.min)} a ${brl(est.max)} (a depender dos materiais)`,
+          form.obs && 'Obs: ' + form.obs,
+          '[[SEL]]' + r.json + '[[/SEL]]',
+        ].filter(Boolean).join(' · ')
+    const payload = { ...form, obs: obsFinal, tipo, padrao, telhado: sel?.telhado || '', modelo: caminho === 'zero' ? 'Projeto do zero (arquiteto)' : (sel ? sel.nome : '') }
     const crmId = new URLSearchParams(window.location.search).get('crm')
     try {
       if (crmId) {
@@ -149,9 +152,60 @@ export default function MonteSuaCasa() {
     </>
   )
 
+  // ---- PRIMEIRO PASSO: do zero com arquiteto OU modelo pronto ----
+  if (!caminho) return (
+    <>{header}
+      <div className="content" style={{ maxWidth: 940, margin: '0 auto', paddingTop: 20 }}>
+        <div className="pg-head" style={{ display: 'block', textAlign: 'center' }}>
+          <div style={{ fontSize: 11, letterSpacing: '.2em', textTransform: 'uppercase', color: 'var(--accent)', fontWeight: 700 }}>Monte sua casa</div>
+          <h1 className="pg" style={{ marginTop: 6 }}>Como você quer começar?</h1>
+          <div className="pg-sub" style={{ maxWidth: 560, margin: '8px auto 0' }}>Vamos realizar o sonho da sua casa. Escolha por onde começar.</div>
+        </div>
+        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit,minmax(300px,1fr))', gap: 18, marginTop: 26 }}>
+          <button onClick={() => setCaminho('modelo')} className="card" style={{ padding: 26, textAlign: 'left', cursor: 'pointer', border: '1px solid var(--line)', display: 'flex', flexDirection: 'column', gap: 10 }}>
+            <div style={{ fontSize: 40 }}>🏠</div>
+            <div style={{ fontWeight: 800, fontSize: 19 }}>Partir de um modelo pronto</div>
+            <div className="muted" style={{ fontSize: 13.5, lineHeight: 1.5 }}>Escolha um dos nossos modelos, monte os ambientes e os acabamentos vendo cada opção. Rápido e com uma visão clara de como fica.</div>
+            <div style={{ marginTop: 'auto', color: 'var(--accent)', fontWeight: 700, fontSize: 13.5 }}>Montar minha casa →</div>
+          </button>
+          <button onClick={() => setCaminho('zero')} className="card" style={{ padding: 26, textAlign: 'left', cursor: 'pointer', border: '1px solid var(--line)', display: 'flex', flexDirection: 'column', gap: 10 }}>
+            <div style={{ fontSize: 40 }}>✏️</div>
+            <div style={{ fontWeight: 800, fontSize: 19 }}>Projeto personalizado do zero</div>
+            <div className="muted" style={{ fontSize: 13.5, lineHeight: 1.5 }}>Nosso arquiteto cria o projeto totalmente do zero, no seu terreno e do seu jeito. Ideal pra quem já tem uma ideia única em mente.</div>
+            <div style={{ marginTop: 'auto', color: 'var(--accent)', fontWeight: 700, fontSize: 13.5 }}>Falar com o arquiteto →</div>
+          </button>
+        </div>
+      </div>
+    </>
+  )
+
+  // ---- CAMINHO DO ZERO: contato direto com o arquiteto ----
+  if (caminho === 'zero') return (
+    <>{header}
+      <div className="content" style={{ maxWidth: 560, margin: '0 auto', paddingTop: 24 }}>
+        <button onClick={() => setCaminho(null)} className="muted" style={{ background: 'none', border: 'none', cursor: 'pointer', fontSize: 13 }}>← voltar</button>
+        <div style={{ textAlign: 'center', marginTop: 8 }}>
+          <div style={{ fontSize: 40 }}>✏️</div>
+          <h1 className="pg" style={{ marginTop: 6 }}>Projeto do zero com o arquiteto</h1>
+          <div className="pg-sub" style={{ margin: '8px auto 0' }}>Conta pra gente o seu sonho. Nosso arquiteto vai criar o projeto do zero, no seu terreno, e marcar uma reunião de diagnóstico.</div>
+        </div>
+        <div className="card" style={{ padding: 20, marginTop: 18, display: 'grid', gap: 12 }}>
+          <div className="field"><label>Seu nome</label><input style={inp} value={form.nome} onChange={(e) => setForm({ ...form, nome: e.target.value })} /></div>
+          <div className="field"><label>WhatsApp ou e-mail</label><input style={inp} value={form.contato} onChange={(e) => setForm({ ...form, contato: e.target.value })} /></div>
+          <div className="field"><label>Cidade da obra</label><input style={inp} value={form.cidade} onChange={(e) => setForm({ ...form, cidade: e.target.value })} /></div>
+          <div className="field"><label>Conta um pouco do seu sonho (terreno, estilo, nº de quartos, referências…)</label><textarea style={{ ...inp, minHeight: 90, fontFamily: 'inherit' }} value={form.obs} onChange={(e) => setForm({ ...form, obs: e.target.value })} /></div>
+          {erro && <div style={{ color: 'var(--crit,#b23)', fontSize: 12.5 }}>{erro}</div>}
+          <button className="btn" disabled={salvando} onClick={enviar} style={{ justifyContent: 'center' }}>{salvando ? 'Enviando…' : 'Falar com o arquiteto'}</button>
+          <div className="muted" style={{ fontSize: 11.5, textAlign: 'center' }}>Sem compromisso e sem custo. O primeiro passo é uma reunião de diagnóstico.</div>
+        </div>
+      </div>
+    </>
+  )
+
   return (
     <>{header}
       <div className="content" style={{ maxWidth: 1040, margin: '0 auto' }}>
+        <button onClick={() => setCaminho(null)} className="muted" style={{ background: 'none', border: 'none', cursor: 'pointer', fontSize: 13 }}>← voltar</button>
         <div className="pg-head" style={{ display: 'block', textAlign: 'center' }}>
           <div style={{ fontSize: 11, letterSpacing: '.2em', textTransform: 'uppercase', color: 'var(--accent)', fontWeight: 700 }}>Monte sua casa</div>
           <h1 className="pg" style={{ marginTop: 6 }}>Qual dessas é a sua casa?</h1>
