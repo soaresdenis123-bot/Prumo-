@@ -1,6 +1,6 @@
 import { useState, useEffect } from 'react'
 import { useNavigate, useLocation } from 'react-router-dom'
-import { BRL, listOrcamentos, setOrcamentoStatus, aprovarOrcamento, orcamentoParaObra, updateOrcamentoMeta, deleteOrcamento, getOrcamentoItens, updateOrcamentoItens, listProdutosComFornecedor } from '../lib/data'
+import { BRL, listOrcamentos, setOrcamentoStatus, aprovarOrcamento, orcamentoParaObra, updateOrcamentoMeta, deleteOrcamento, getOrcamentoItens, updateOrcamentoItens, listProdutosComFornecedor, gerarOrcamentoIA } from '../lib/data'
 import { useAuth } from '../lib/auth'
 import OrcamentoWizard from './OrcamentoWizard'
 
@@ -44,6 +44,17 @@ function OrcamentosSalvos({ lead }) {
   const [savingI, setSavingI] = useState(false)
   const [catalogo, setCatalogo] = useState([])  // produtos dos fornecedores
   const [autoAberto, setAutoAberto] = useState(false) // abre o detalhe 1x ao vir de um lead
+  const [gerando, setGerando] = useState(false)
+
+  async function gerarIA() {
+    if (!lead) return
+    setGerando(true)
+    try {
+      await gerarOrcamentoIA(lead.id)
+      setAutoAberto(false)   // deixa o load auto-abrir o novo detalhado
+      await load()
+    } catch (e) { setMsg('Não deu pra gerar: ' + (e.message || e)) } finally { setGerando(false) }
+  }
 
   async function abrirItens(o) {
     setDetail(o); setItens(null)
@@ -105,7 +116,17 @@ function OrcamentosSalvos({ lead }) {
         {msg && <span style={{ fontSize: 12.5, color: 'var(--ok)' }}>{msg}</span>}
       </div>
       {orcs.length === 0 ? (
-        <div className="muted" style={{ fontSize: 12.5, margin: '8px 0 0' }}>Nenhum orçamento salvo ainda. Monte um abaixo e clique “Salvar no sistema”.</div>
+        lead ? (
+          <div className="card" style={{ padding: 16, marginTop: 10, display: 'flex', gap: 12, alignItems: 'center', flexWrap: 'wrap' }}>
+            <div style={{ flex: 1, minWidth: 200 }}>
+              <div style={{ fontWeight: 700, fontSize: 13.5 }}>Esse lead ainda não tem orçamento</div>
+              <div className="muted" style={{ fontSize: 12 }}>A IA lê o briefing/seleções do cliente e os materiais que já temos, e monta o detalhado por ambiente. Depois você ajusta os preços.</div>
+            </div>
+            <button className="btn" disabled={gerando} onClick={gerarIA}>{gerando ? 'A IA está montando…' : '✨ Gerar orçamento detalhado (IA)'}</button>
+          </div>
+        ) : (
+          <div className="muted" style={{ fontSize: 12.5, margin: '8px 0 0' }}>Nenhum orçamento salvo ainda. Monte um abaixo e clique “Salvar no sistema”.</div>
+        )
       ) : (
         <div className="card" style={{ padding: 0, overflowX: 'auto', marginTop: 10 }}>
           <table style={{ width: '100%', borderCollapse: 'collapse', minWidth: 640 }}>
