@@ -320,12 +320,38 @@ export async function gerarOrcamentoIA(leadProjetoId) {
 }
 
 // ---- catálogo de materiais (opções do Monte sua casa, editável pelo time) ----
-export async function listMateriais(soAtivos = false) {
+export async function listMateriais(soAtivos = false, soVisiveis = false) {
   let q = supabase.from('materiais').select('*').order('superficie').order('padrao').order('ordem')
   if (soAtivos) q = q.eq('ativo', true)
+  if (soVisiveis) q = q.eq('visivel_cliente', true)
   const { data, error } = await q
   if (error) throw error
   return data || []
+}
+
+// ---- cotações: vários fornecedores por material (preço + mão de obra) ----
+export async function listCotacoes(materialId) {
+  const { data, error } = await supabase
+    .from('fornecedor_produtos')
+    .select('*, fornecedores(nome), mo:mo_fornecedor_id(nome)')
+    .eq('material_id', materialId).order('valor')
+  if (error) throw error
+  return (data || []).map((r) => ({ ...r, fornecedor_nome: r.fornecedores?.nome, mo_fornecedor_nome: r.mo?.nome }))
+}
+export async function upsertCotacao(c) {
+  const row = {
+    id: c.id || undefined, material_id: c.material_id, fornecedor_id: c.fornecedor_id || null,
+    produto: c.produto || null, unidade: c.unidade || 'un', valor: Number(c.valor) || 0,
+    condicao: c.condicao || null, frete: c.frete || null, prazo: c.prazo || null, obs: c.obs || null,
+    mo_fornecedor_id: c.mo_fornecedor_id || null, mo_valor: c.mo_valor === '' || c.mo_valor == null ? null : Number(c.mo_valor), mo_unidade: c.mo_unidade || null,
+  }
+  const { data, error } = await supabase.from('fornecedor_produtos').upsert(row).select('id').single()
+  if (error) throw error
+  return data?.id
+}
+export async function deleteCotacao(id) {
+  const { error } = await supabase.from('fornecedor_produtos').delete().eq('id', id)
+  if (error) throw error
 }
 export async function upsertMaterial(m) {
   const { data, error } = await supabase.from('materiais').upsert(m).select('id').single()
