@@ -30,6 +30,7 @@ export default function Clientes() {
   const [view, setView] = useState('hub') // hub | leads | clientes
   const [edit, setEdit] = useState(null)
   const [verSel, setVerSel] = useState(null) // lead cujas seleções estão abertas
+  const [expObs, setExpObs] = useState(null)  // lead cujo briefing está expandido
   const [apres, setApres] = useState(null) // lead cuja apresentação está aberta
   const [apresBusy, setApresBusy] = useState('')
   const [copiado, setCopiado] = useState(false)
@@ -200,7 +201,15 @@ export default function Clientes() {
                         <span style={{ color: 'var(--ink3)', fontWeight: 700, fontSize: 10.5, textTransform: 'uppercase', letterSpacing: '.06em' }}>Nota do cliente · </span>{nota}
                       </div>
                     )}
-                    {!s && !nota && l.obs && <div className="muted" style={{ marginTop: 8, fontSize: 12.5 }}>{l.obs}</div>}
+                    {!s && !nota && l.obs && (
+                      (l.obs.length <= 140)
+                        ? <div className="muted" style={{ marginTop: 8, fontSize: 12.5 }}>{l.obs}</div>
+                        : <div style={{ marginTop: 8, fontSize: 12.5 }}>
+                            {expObs === l.id
+                              ? <div className="muted" style={{ whiteSpace: 'pre-wrap' }}>{l.obs}<br /><a onClick={() => setExpObs(null)} style={{ cursor: 'pointer', color: 'var(--accent2)', fontWeight: 600 }}>ver menos ▲</a></div>
+                              : <a onClick={() => setExpObs(l.id)} style={{ cursor: 'pointer', color: 'var(--accent2)', fontWeight: 600 }}>+ ver detalhes do briefing</a>}
+                          </div>
+                    )}
                   </div>
 
                   {/* ações — sempre visíveis, sem scroll lateral */}
