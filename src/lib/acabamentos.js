@@ -8,6 +8,7 @@
 // =========================================================================
 import { ACABIMG } from './acab_img'
 import { precoVenda, MARGEM_PCT_PADRAO } from './custos'
+import { listMateriais } from './data'
 
 // coeficiente de consumo por m² de ambiente
 export const COEF = { piso: 1.0, teto: 1.0, parede: 2.7, esquadria: 0.15, loucas: 1 } // esquadria: m² de vão ≈ 15% da área do piso; loucas: 1 conjunto (kit) por ambiente
@@ -231,6 +232,42 @@ export function parseSelecoes(obs) {
   const m = String(obs).match(/\[\[SEL\]\]([\s\S]*?)\[\[\/SEL\]\]/)
   if (!m) return null
   try { return JSON.parse(m[1]) } catch (e) { return null }
+}
+
+// =========================================================================
+//  CARREGAR DA TABELA `materiais` (editável pelo time) POR CIMA DA LISTA ACIMA.
+//  Rede de segurança: se a tabela falhar ou vier vazia, mantém a lista padrão,
+//  então o site nunca quebra. A imagem usa a URL do cadastro; se vazia, cai na
+//  imagem embutida pelo id (ACABIMG), pras opções antigas continuarem com foto.
+// =========================================================================
+let _materiaisCarregado = false
+const _replace = (arr, itens) => arr.splice(0, arr.length, ...itens)
+const _reindex = (obj, arr, keyFn = (x) => x.id) => { Object.keys(obj).forEach((k) => delete obj[k]); arr.forEach((x) => { obj[keyFn(x)] = x }) }
+
+export async function carregarMateriais() {
+  if (_materiaisCarregado) return
+  try {
+    const rows = await listMateriais(true) // só ativos
+    if (!rows || !rows.length) { _materiaisCarregado = true; return } // mantém o padrão
+    const img = (r) => r.img || ACABIMG[r.id] || null
+    const grupos = { piso: [], parede: [], teto: [], esquadria: [], loucas: [], telhado: [], paisagismo: [] }
+    rows.slice().sort((a, b) => (a.ordem || 0) - (b.ordem || 0)).forEach((r) => {
+      const s = r.superficie
+      if (!grupos[s]) return
+      if (s === 'esquadria') grupos.esquadria.push({ id: r.id, superficie: 'esquadria', nome: r.nome, padrao: r.padrao, compra: r.compra, mo: r.mo, img: img(r), persiana: !!r.persiana, dormitorio: !!r.dormitorio })
+      else if (s === 'loucas') grupos.loucas.push({ id: r.id, superficie: 'loucas', ambiente: r.ambiente, nome: r.nome, padrao: r.padrao, compra: r.compra, mo: r.mo, desc: r.descr, img: img(r) })
+      else if (s === 'telhado') grupos.telhado.push({ id: r.id, nome: r.nome, padrao: r.padrao, compra: r.compra, mo: r.mo, img: img(r), platibanda: !!r.platibanda })
+      else if (s === 'paisagismo') grupos.paisagismo.push({ id: r.id, nome: r.nome, venda: r.venda, img: img(r) })
+      else grupos[s].push({ id: r.id, superficie: s, nome: r.nome, padrao: r.padrao, compra: r.compra, mo: r.mo, img: img(r) })
+    })
+    _replace(PISOS, grupos.piso); _replace(PAREDES, grupos.parede); _replace(TETOS, grupos.teto)
+    _replace(ESQUADRIAS, grupos.esquadria); _replace(LOUCAS, grupos.loucas)
+    _replace(TELHADOS, grupos.telhado); _replace(PAISAGISMOS, grupos.paisagismo)
+    _reindex(LOUCAS_POR_ID, LOUCAS); _reindex(TELHADOS_POR_ID, TELHADOS); _reindex(PAISAGISMOS_POR_ID, PAISAGISMOS)
+    Object.keys(ACAB_POR_ID).forEach((k) => delete ACAB_POR_ID[k])
+    SUPERFICIES.forEach((sp) => sp.itens.forEach((it) => { ACAB_POR_ID[it.id] = it }))
+    _materiaisCarregado = true
+  } catch (e) { /* mantém o padrão, nunca quebra o site */ _materiaisCarregado = true }
 }
 
 // ambientes padrão que o cliente monta
