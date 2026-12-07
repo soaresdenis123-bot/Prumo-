@@ -311,6 +311,14 @@ export async function deleteOrcamento(id) {
   const { error } = await supabase.from('orcamentos').delete().eq('id', id)
   if (error) throw error
 }
+// gera o orçamento detalhado de um lead do Prumo pela IA (lê briefing/seleções + catálogos)
+export async function gerarOrcamentoIA(leadProjetoId) {
+  const { data, error } = await supabase.functions.invoke('sugerir-orcamento', { body: { lead_projeto_id: leadProjetoId } })
+  if (error) throw error
+  if (data?.error) throw new Error(data.error)
+  return data
+}
+
 // ---- catálogo de materiais (opções do Monte sua casa, editável pelo time) ----
 export async function listMateriais(soAtivos = false) {
   let q = supabase.from('materiais').select('*').order('superficie').order('padrao').order('ordem')
