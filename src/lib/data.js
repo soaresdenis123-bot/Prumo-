@@ -336,6 +336,14 @@ export async function deleteMaterial(id) {
   const { error } = await supabase.from('materiais').delete().eq('id', id)
   if (error) throw error
 }
+// sobe a foto do material pro bucket público 'catalogo' e devolve a URL pública
+export async function uploadImagemMaterial(file) {
+  const path = 'materiais/' + Date.now() + '_' + (file.name || 'img').replace(/[^\w.\-]/g, '_')
+  const { error } = await supabase.storage.from('catalogo').upload(path, file, { upsert: true, cacheControl: '3600' })
+  if (error) throw error
+  const { data } = supabase.storage.from('catalogo').getPublicUrl(path)
+  return data.publicUrl
+}
 
 export async function getOrcamentoItens(id) {
   const { data } = await supabase.from('orcamento_itens').select('*').eq('orcamento_id', id).order('categoria')
