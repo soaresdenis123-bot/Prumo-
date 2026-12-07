@@ -25,6 +25,9 @@ const IconTruck = () => (
 const IconLead = () => (
   <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><path d="M22 12h-6l-2 3h-4l-2-3H2"/><path d="M5.5 5.5h13l3.5 6.5v5a1 1 0 01-1 1H3a1 1 0 01-1-1v-5z"/></svg>
 )
+const IconGrid = () => (
+  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/></svg>
+)
 const IconTeam = () => (
   <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><circle cx="9" cy="7" r="3"/><path d="M2 21v-2a5 5 0 015-5h4a5 5 0 015 5v2"/><path d="M16 3.5a3 3 0 010 5.8M22 21v-2a5 5 0 00-3-4.5"/></svg>
 )
@@ -55,6 +58,7 @@ export default function Layout({ children }) {
           {isStaff && <NavLink to="/clientes"><IconLead />Clientes{novos > 0 && <span style={{ marginLeft: 'auto', background: 'var(--accent)', color: '#fff', borderRadius: 999, fontSize: 11, fontWeight: 700, padding: '1px 7px' }}>{novos}</span>}</NavLink>}
           {isStaff && <div className="lbl">Interno</div>}
           {isStaff && <NavLink to="/financeiro"><IconFin />Financeiro</NavLink>}
+          {isStaff && <NavLink to="/materiais"><IconGrid />Materiais</NavLink>}
           {isStaff && <NavLink to="/fornecedores"><IconTruck />Fornecedores</NavLink>}
           {isStaff && <NavLink to="/time"><IconTeam />Time</NavLink>}
           {isAdmin && <NavLink to="/usuarios"><IconKey />Usuários</NavLink>}
