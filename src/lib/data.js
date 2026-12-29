@@ -312,8 +312,21 @@ export async function deleteOrcamento(id) {
   if (error) throw error
 }
 export async function getOrcamentoItens(id) {
-  const { data } = await supabase.from('orcamento_itens').select('*').eq('orcamento_id', id)
+  const { data } = await supabase.from('orcamento_itens').select('*').eq('orcamento_id', id).order('categoria')
   return data || []
+}
+// salva preços/quantidades editados dos itens e recalcula o total do orçamento
+export async function updateOrcamentoItens(orcId, itens) {
+  for (const it of itens) {
+    if (!it.id) continue
+    await supabase.from('orcamento_itens').update({
+      qtd: Number(it.qtd) || 0, valor_unit: Number(it.valor_unit) || 0,
+      fornecedor: it.fornecedor || null, produto: it.produto || null,
+    }).eq('id', it.id)
+  }
+  const total = itens.reduce((t, it) => t + (Number(it.qtd) || 0) * (Number(it.valor_unit) || 0), 0)
+  await supabase.from('orcamentos').update({ total }).eq('id', orcId)
+  return total
 }
 // classifica um item do orçamento em mão de obra ou material (heurística)
 function categoriaCusto(cat, item) {
@@ -705,5 +718,70 @@ export async function updateTarefa(id, fields) {
 }
 export async function deleteTarefa(id) {
   const { error } = await supabase.from('tarefas').delete().eq('id', id)
+  if (error) throw error
+}
+
+// ---- Caso 1: cliente preenche o Monte sua casa amarrado a um lead do CRM ----
+export async function preencherLeadCrm(crmId, p) {
+  const { error } = await supabase.rpc('preencher_lead_crm', {
+    p_crm_id: crmId,
+    p_est: p.est || {},
+    p_briefing: p.briefing || '',
+    p_nome: p.nome || '',
+    p_contato: p.contato || '',
+    p_cidade: p.cidade || '',
+  })
+  if (error) throw error
+}
+
+// ---- Painel consolidado: vendas (CRM) + caixa ----
+export async function resumoVendas() {
+  const { data, error } = await supabase.from('crm_leads').select('stage,valor,origem')
+  if (error) throw error
+  const leads = data || []
+  const fechado = (s) => s === 'contr' || s === 'obra'
+  const total = leads.length
+  const ganhos = leads.filter((l) => fechado(l.stage)).length
+  const aberto = leads.filter((l) => !fechado(l.stage)).length
+  const prop = leads.filter((l) => ['prop', 'nego', 'contr', 'obra'].includes(l.stage)).length
+  const conv = prop ? Math.round(ganhos / prop * 100) : 0
+  const pipeVal = leads.filter((l) => !fechado(l.stage)).reduce((t, l) => t + (Number(l.valor) || 0), 0)
+  const ETAPAS = [['site', 'Entrou'], ['qual', 'Qualif.'], ['diag', 'Diagnóstico'], ['proj', 'Projeto MS'], ['tec', 'Lev. técnico'], ['prop', 'Proposta'], ['nego', 'Negociação'], ['contr', 'Contrato'], ['obra', 'Obra']]
+  const porEtapa = ETAPAS.map(([id, lbl]) => ({ lbl, n: leads.filter((l) => l.stage === id).length }))
+  return { total, ganhos, aberto, conv, pipeVal, porEtapa }
+}
+export async function resumoCaixaGeral() {
+  const { data, error } = await supabase.from('custo_itens').select('valor,status')
+  if (error) throw error
+  const itens = data || []
+  const total = itens.reduce((t, i) => t + Number(i.valor || 0), 0)
+  const pago = itens.filter((i) => i.status === 'pago').reduce((t, i) => t + Number(i.valor || 0), 0)
+  return { total, pago, pendente: total - pago }
+}
+
+// ---- Cotações (comparar preços de fornecedores, por obra) ----
+export async function listCotacoes(obraId) {
+  const { data, error } = await supabase
+    .from('cotacoes')
+    .select('id,titulo,itens,cols,precos,criado_em,updated_at')
+    .eq('obra_id', obraId)
+    .order('criado_em', { ascending: false })
+  if (error) throw error
+  return data || []
+}
+export async function criarCotacao(obraId, payload) {
+  const { data, error } = await supabase
+    .from('cotacoes')
+    .insert({ obra_id: obraId, titulo: payload.titulo || 'Cotação', itens: payload.itens || [], cols: payload.cols || [], precos: payload.precos || [] })
+    .select('id').single()
+  if (error) throw error
+  return data.id
+}
+export async function updateCotacao(id, campos) {
+  const { error } = await supabase.from('cotacoes').update({ ...campos, updated_at: new Date().toISOString() }).eq('id', id)
+  if (error) throw error
+}
+export async function deleteCotacao(id) {
+  const { error } = await supabase.from('cotacoes').delete().eq('id', id)
   if (error) throw error
 }
