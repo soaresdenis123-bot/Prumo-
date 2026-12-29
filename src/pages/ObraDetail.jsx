@@ -4,7 +4,6 @@ import { getObra, updateEtapa, listFotosObra, uploadFoto, deleteAnexo, updateObr
 import { orcadoDe } from './Painel'
 import { useAuth } from '../lib/auth'
 import ProdutosObra from './ProdutosObra'
-import Cotacoes from './Cotacoes'
 import SelecoesCliente from './SelecoesCliente'
 import VerbasCategoria from './VerbasCategoria'
 import CasaProgresso from '../components/CasaProgresso'
@@ -17,6 +16,30 @@ function Row({ k, v }) {
   return (
     <div style={{ display: 'flex', justifyContent: 'space-between', padding: '8px 0', borderBottom: '1px solid var(--line2)', fontSize: 13 }}>
       <span className="muted">{k}</span><span style={{ fontWeight: 600, textAlign: 'right' }}>{v}</span>
+    </div>
+  )
+}
+
+// Link da câmera de monitoramento (terceiro). Aceita embed/iframe, YouTube ou HLS .m3u8.
+function CameraField({ obraId, value, onSaved }) {
+  const [v, setV] = useState(value || '')
+  const [st, setSt] = useState('')
+  async function salvar() {
+    setSt('salvando')
+    try { await updateObra(obraId, { camera_url: v.trim() || null }); setSt('ok'); onSaved && onSaved(); setTimeout(() => setSt(''), 1600) }
+    catch (e) { setSt('erro'); alert('Falha ao salvar: ' + e.message) }
+  }
+  return (
+    <div style={{ padding: '12px 0', borderBottom: '1px solid var(--line2)' }}>
+      <div className="muted" style={{ fontSize: 13, marginBottom: 6 }}>Câmera ao vivo (link do fornecedor) <span style={{ fontSize: 10, fontWeight: 700, letterSpacing: '.05em', color: 'var(--accent2)' }}>· aparece no link do cliente</span></div>
+      <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+        <input value={v} onChange={(e) => setV(e.target.value)} placeholder="https://… embed da câmera, YouTube live ou stream .m3u8"
+          style={{ flex: 1, minWidth: 220, padding: '8px 10px', border: '1px solid var(--line)', borderRadius: 8, background: 'var(--surface)', color: 'var(--ink)', fontSize: 12.5, fontFamily: 'IBM Plex Mono' }} />
+        <button className="btn" style={{ fontSize: 12, padding: '8px 14px' }} onClick={salvar}>
+          {st === 'ok' ? 'Salvo ✓' : st === 'salvando' ? '…' : 'Salvar'}
+        </button>
+      </div>
+      <div className="muted" style={{ fontSize: 11, marginTop: 6 }}>Cole o link que a empresa da câmera fornecer. Deixe em branco para esconder a câmera do cliente.</div>
     </div>
   )
 }
@@ -241,7 +264,7 @@ export default function ObraDetail() {
   const p = progresso(obra.etapas)
   const linkCliente = obra.share_token ? `${window.location.origin}/o/${obra.share_token}` : null
 
-  const tabs = [['painel', 'Painel da obra'], ...(isStaff ? [['personalizacao', 'Personalização'], ['produtos', 'Produtos'], ['cotacoes', 'Cotações']] : []), ['dados', 'Dados']]
+  const tabs = [['painel', 'Painel da obra'], ...(isStaff ? [['personalizacao', 'Personalização'], ['produtos', 'Produtos']] : []), ['dados', 'Dados']]
 
   return (
     <>
@@ -294,8 +317,6 @@ export default function ObraDetail() {
 
         {tab === 'produtos' && isStaff && <ProdutosObra obra={obra} />}
 
-        {tab === 'cotacoes' && isStaff && <Cotacoes obra={obra} />}
-
         {tab === 'dados' && (
           <div className="card" style={{ padding: 18, maxWidth: 620 }}>
             <div className="sec-title" style={{ marginTop: 0 }}>Dados da obra</div>
@@ -307,6 +328,7 @@ export default function ObraDetail() {
             <Row k="Área construída" v={(obra.area_m2 || '—') + ' m²'} />
             <Row k="Início" v={obra.inicio || '—'} />
             <Row k="Previsão de entrega" v={obra.previsao || '—'} />
+            {isStaff && <CameraField obraId={obra.id} value={obra.camera_url} onSaved={load} />}
             {isStaff && <Row k="Orçado (interno)" v={BRL(orcadoDe(obra))} />}
             {isAdmin && (
               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '10px 0', fontSize: 13 }}>

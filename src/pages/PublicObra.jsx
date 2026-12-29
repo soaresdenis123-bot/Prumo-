@@ -29,6 +29,8 @@ export default function PublicObra() {
   const p = progresso(obra.etapas || [])
   const done = (obra.etapas || []).filter((e) => e.status === 'concluida').length
   const curr = (obra.etapas || []).find((e) => e.status === 'andamento')
+  const diasRest = diasAte(obra.previsao)
+  const cam = camEmbed(obra.camera_url)
 
   return (
     <>
@@ -42,14 +44,31 @@ export default function PublicObra() {
               <div style={{ color: 'var(--side-mut)', fontSize: 13 }}>
                 {obra.endereco || ''}{obra.cidade ? ', ' + obra.cidade : ''}{obra.previsao ? ' · Entrega prevista ' + fmt(obra.previsao) : ''}
               </div>
-              <div style={{ display: 'flex', gap: 22, marginTop: 16 }}>
+              <div style={{ display: 'flex', gap: 22, marginTop: 16, flexWrap: 'wrap' }}>
                 <div><div className="mono" style={{ fontSize: 20, fontWeight: 600 }}>{done}/{(obra.etapas || []).length}</div><div style={{ fontSize: 11, color: 'var(--side-mut)' }}>etapas concluídas</div></div>
                 <div><div className="mono" style={{ fontSize: 20, fontWeight: 600 }}>{curr ? curr.nome.split(' ')[0] : '—'}</div><div style={{ fontSize: 11, color: 'var(--side-mut)' }}>etapa atual</div></div>
+                {obra.previsao && <div><div className="mono" style={{ fontSize: 20, fontWeight: 600 }}>{fmt(obra.previsao)}</div><div style={{ fontSize: 11, color: 'var(--side-mut)' }}>entrega prevista</div></div>}
+                {diasRest != null && diasRest >= 0 && <div><div className="mono" style={{ fontSize: 20, fontWeight: 600 }}>{diasRest}</div><div style={{ fontSize: 11, color: 'var(--side-mut)' }}>dias restantes</div></div>}
               </div>
             </div>
             <div className="ring" style={{ '--p': p }}><b>{p}%</b></div>
           </div>
         </div>
+
+        {cam && (
+          <div className="card" style={{ padding: 16, marginTop: 20 }}>
+            <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+              <div className="sec-title" style={{ margin: 0 }}>Câmera ao vivo da obra</div>
+              <span className="pill prog" style={{ marginLeft: 'auto' }}><span className="d" />Ao vivo</span>
+            </div>
+            <div style={{ position: 'relative', width: '100%', aspectRatio: '16 / 9', marginTop: 12, borderRadius: 12, overflow: 'hidden', background: '#000' }}>
+              {cam.type === 'iframe'
+                ? <iframe src={cam.src} title="Câmera da obra" allow="autoplay; fullscreen; picture-in-picture" allowFullScreen style={{ position: 'absolute', inset: 0, width: '100%', height: '100%', border: 0 }} />
+                : <video src={cam.src} controls autoPlay muted playsInline style={{ position: 'absolute', inset: 0, width: '100%', height: '100%', objectFit: 'cover' }} />}
+            </div>
+            <div className="muted" style={{ fontSize: 12, marginTop: 8 }}>Monitoramento da obra em tempo real.</div>
+          </div>
+        )}
 
         <div style={{ marginTop: 20 }}>
           <div className="sec-title">Sua casa, sendo construída</div>
@@ -93,4 +112,27 @@ function fmt(d) {
   if (!d) return ''
   const p = String(d).split('-')
   return p.length === 3 ? `${p[2]}/${p[1]}/${p[0]}` : d
+}
+
+function diasAte(d) {
+  if (!d) return null
+  const alvo = new Date(d + 'T00:00:00')
+  if (isNaN(alvo)) return null
+  const hoje = new Date(); hoje.setHours(0, 0, 0, 0)
+  return Math.round((alvo - hoje) / 86400000)
+}
+
+// Aceita: link de embed/iframe (DVR em nuvem, YouTube), link do YouTube comum,
+// ou um stream HLS (.m3u8). Devolve { type, src } ou null.
+function camEmbed(url) {
+  if (!url) return null
+  const u = String(url).trim()
+  if (!u) return null
+  // YouTube (watch / youtu.be / live) -> embed
+  const yt = u.match(/(?:youtube\.com\/(?:watch\?v=|live\/)|youtu\.be\/)([\w-]{11})/)
+  if (yt) return { type: 'iframe', src: `https://www.youtube.com/embed/${yt[1]}?autoplay=1&mute=1` }
+  if (/\.m3u8(\?|$)/i.test(u)) return { type: 'video', src: u }
+  if (/\.(mp4|webm)(\?|$)/i.test(u)) return { type: 'video', src: u }
+  // qualquer outro link (DVR em nuvem, Intelbras/Hikvision share, etc.): incorpora como iframe
+  return { type: 'iframe', src: u }
 }
