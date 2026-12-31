@@ -3,7 +3,6 @@ import { useParams } from 'react-router-dom'
 import { getObraPublica, progresso } from '../lib/data'
 import PlumbMark from '../components/PlumbMark'
 import CasaProgresso from '../components/CasaProgresso'
-import Personalizacao from './Personalizacao'
 
 export default function PublicObra() {
   const { token } = useParams()
@@ -42,7 +41,7 @@ export default function PublicObra() {
               <div style={{ fontSize: 11, letterSpacing: '.2em', textTransform: 'uppercase', color: 'var(--accent)' }}>Sua obra · MS Construções</div>
               <div className="big">{obra.nome}</div>
               <div style={{ color: 'var(--side-mut)', fontSize: 13 }}>
-                {obra.endereco || ''}{obra.cidade ? ', ' + obra.cidade : ''}{obra.previsao ? ' · Entrega prevista ' + fmt(obra.previsao) : ''}
+                {[obra.endereco, obra.cidade].filter(Boolean).join(', ')}{obra.previsao ? (([obra.endereco, obra.cidade].filter(Boolean).length ? ' · ' : '') + 'Entrega prevista ' + fmt(obra.previsao)) : ''}
               </div>
               <div style={{ display: 'flex', gap: 22, marginTop: 16, flexWrap: 'wrap' }}>
                 <div><div className="mono" style={{ fontSize: 20, fontWeight: 600 }}>{done}/{(obra.etapas || []).length}</div><div style={{ fontSize: 11, color: 'var(--side-mut)' }}>etapas concluídas</div></div>
@@ -76,7 +75,19 @@ export default function PublicObra() {
           <div className="muted" style={{ fontSize: 12, textAlign: 'center', marginTop: 8 }}>Do esqueleto em steel frame até a chave na mão — a ilustração avança conforme sua obra.</div>
         </div>
 
-        <Personalizacao token={token} />
+        {obra.rendersUrls && obra.rendersUrls.length > 0 && (
+          <div className="card" style={{ padding: '16px 20px', marginTop: 20 }}>
+            <div className="sec-title" style={{ paddingTop: 6 }}>Projeto · como vai ficar</div>
+            <div className="muted" style={{ fontSize: 12, marginBottom: 12 }}>As imagens do seu projeto. Acompanhe a obra chegando cada vez mais perto delas.</div>
+            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(220px, 1fr))', gap: 12 }}>
+              {obra.rendersUrls.map((r) => (
+                <a key={r.id} href={r.url} target="_blank" rel="noreferrer">
+                  <img src={r.url} alt={r.nome || 'Render do projeto'} style={{ width: '100%', aspectRatio: '4 / 3', objectFit: 'cover', borderRadius: 12, border: '1px solid var(--line)' }} />
+                </a>
+              ))}
+            </div>
+          </div>
+        )}
 
         <div className="card" style={{ padding: '8px 20px', marginTop: 20 }}>
           <div className="sec-title" style={{ paddingTop: 14 }}>Linha do tempo da sua casa</div>
