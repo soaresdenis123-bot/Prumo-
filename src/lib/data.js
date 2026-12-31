@@ -122,6 +122,36 @@ export async function uploadFoto(obraId, etapaId, file, tipo = 'foto') {
   return path
 }
 
+// ---- renders do projeto (o "como vai ficar" — obra, não etapa) ----
+export async function listRenders(obraId) {
+  const { data, error } = await supabase
+    .from('obra_renders')
+    .select('id,storage_path,nome,ordem')
+    .eq('obra_id', obraId)
+    .order('ordem', { ascending: true })
+    .order('criado_em', { ascending: true })
+  if (error) throw error
+  return Promise.all(
+    (data || []).map(async (r) => {
+      const { data: s } = await supabase.storage.from('obra-fotos').createSignedUrl(r.storage_path, 3600)
+      return { ...r, url: s?.signedUrl }
+    })
+  )
+}
+export async function uploadRender(obraId, file) {
+  const ext = (file.name.split('.').pop() || 'jpg').replace(/[^\w]/g, '')
+  const path = `${obraId}/render/${Date.now()}.${ext}`
+  const { error: upErr } = await supabase.storage.from('obra-fotos').upload(path, file)
+  if (upErr) throw upErr
+  const { error } = await supabase.from('obra_renders').insert({ obra_id: obraId, storage_path: path, nome: file.name })
+  if (error) throw error
+  return path
+}
+export async function deleteRender(id) {
+  const { error } = await supabase.from('obra_renders').delete().eq('id', id)
+  if (error) throw error
+}
+
 export async function deleteAnexo(id) {
   const { error } = await supabase.from('etapa_fotos').delete().eq('id', id)
   if (error) throw error
@@ -630,6 +660,13 @@ export async function getObraPublica(token) {
     })
   )
   obra.fotosPorEtapa = fotos
+  // assina os renders do projeto (o "como vai ficar")
+  obra.rendersUrls = await Promise.all(
+    (obra.renders || []).map(async (r) => {
+      const { data: s } = await supabase.storage.from('obra-fotos').createSignedUrl(r.path, 3600)
+      return { id: r.id, nome: r.nome, url: s?.signedUrl }
+    })
+  )
   return obra
 }
 
