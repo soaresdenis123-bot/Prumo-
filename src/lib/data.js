@@ -283,10 +283,21 @@ export async function ambientesObra(token) {
 export async function listProdutosComFornecedor() {
   const { data, error } = await supabase
     .from('fornecedor_produtos')
-    .select('id,produto,unidade,valor,fornecedor_id,fornecedores(nome)')
+    .select('id,produto,unidade,valor,fornecedor_id,material_id,mo_valor,mo_unidade,fornecedores(nome)')
     .order('produto')
   if (error) throw error
-  return (data || []).map((r) => ({ ...r, fornecedor: r.fornecedores?.nome }))
+  return (data || []).map((r) => ({ ...r, fornecedor: r.fornecedores?.nome, total_instalado: (Number(r.valor) || 0) + (Number(r.mo_valor) || 0) }))
+}
+
+// acha o fornecedor pelo nome (cria se não existir) — usado no import CSV
+export async function getOrCreateFornecedor(nome) {
+  const n = (nome || '').trim()
+  if (!n) return null
+  const { data: ex } = await supabase.from('fornecedores').select('id').ilike('nome', n).limit(1)
+  if (ex && ex[0]) return ex[0].id
+  const { data, error } = await supabase.from('fornecedores').insert({ nome: n }).select('id').single()
+  if (error) throw error
+  return data?.id
 }
 
 // ---- orçamentos salvos (com status) ----
@@ -311,6 +322,66 @@ export async function deleteOrcamento(id) {
   const { error } = await supabase.from('orcamentos').delete().eq('id', id)
   if (error) throw error
 }
+// gera o orçamento detalhado de um lead do Prumo pela IA (lê briefing/seleções + catálogos)
+export async function gerarOrcamentoIA(leadProjetoId) {
+  const { data, error } = await supabase.functions.invoke('sugerir-orcamento', { body: { lead_projeto_id: leadProjetoId } })
+  if (error) throw error
+  if (data?.error) throw new Error(data.error)
+  return data
+}
+
+// ---- catálogo de materiais (opções do Monte sua casa, editável pelo time) ----
+export async function listMateriais(soAtivos = false, soVisiveis = false) {
+  let q = supabase.from('materiais').select('*').order('superficie').order('padrao').order('ordem')
+  if (soAtivos) q = q.eq('ativo', true)
+  if (soVisiveis) q = q.eq('visivel_cliente', true)
+  const { data, error } = await q
+  if (error) throw error
+  return data || []
+}
+
+// ---- cotações de MATERIAL: vários fornecedores por material (preço + mão de obra) ----
+export async function listCotacoesMaterial(materialId) {
+  const { data, error } = await supabase
+    .from('fornecedor_produtos')
+    .select('*, fornecedores(nome), mo:mo_fornecedor_id(nome)')
+    .eq('material_id', materialId).order('valor')
+  if (error) throw error
+  return (data || []).map((r) => ({ ...r, fornecedor_nome: r.fornecedores?.nome, mo_fornecedor_nome: r.mo?.nome }))
+}
+export async function upsertCotacaoMaterial(c) {
+  const row = {
+    id: c.id || undefined, material_id: c.material_id, fornecedor_id: c.fornecedor_id || null,
+    produto: c.produto || null, unidade: c.unidade || 'un', valor: Number(c.valor) || 0,
+    condicao: c.condicao || null, frete: c.frete || null, prazo: c.prazo || null, obs: c.obs || null,
+    mo_fornecedor_id: c.mo_fornecedor_id || null, mo_valor: c.mo_valor === '' || c.mo_valor == null ? null : Number(c.mo_valor), mo_unidade: c.mo_unidade || null,
+  }
+  const { data, error } = await supabase.from('fornecedor_produtos').upsert(row).select('id').single()
+  if (error) throw error
+  return data?.id
+}
+export async function deleteCotacaoMaterial(id) {
+  const { error } = await supabase.from('fornecedor_produtos').delete().eq('id', id)
+  if (error) throw error
+}
+export async function upsertMaterial(m) {
+  const { data, error } = await supabase.from('materiais').upsert(m).select('id').single()
+  if (error) throw error
+  return data?.id
+}
+export async function deleteMaterial(id) {
+  const { error } = await supabase.from('materiais').delete().eq('id', id)
+  if (error) throw error
+}
+// sobe a foto do material pro bucket público 'catalogo' e devolve a URL pública
+export async function uploadImagemMaterial(file) {
+  const path = 'materiais/' + Date.now() + '_' + (file.name || 'img').replace(/[^\w.\-]/g, '_')
+  const { error } = await supabase.storage.from('catalogo').upload(path, file, { upsert: true, cacheControl: '3600' })
+  if (error) throw error
+  const { data } = supabase.storage.from('catalogo').getPublicUrl(path)
+  return data.publicUrl
+}
+
 export async function getOrcamentoItens(id) {
   const { data } = await supabase.from('orcamento_itens').select('*').eq('orcamento_id', id).order('categoria')
   return data || []
